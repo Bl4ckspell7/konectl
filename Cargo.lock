@@ -2537,7 +2537,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "konectl"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hidapi",
  "log",
@@ -2546,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "konectl-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2556,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "konectl-gui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "env_logger",
  "jiff",

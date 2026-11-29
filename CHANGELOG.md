@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-11-29
+
+### Features
+
+- *(lib)* [**breaking**] Add konectl::safety for the safety backups
+- *(lib)* Add write_changes, set_lift_off_all and the calibration time
+- *(lib)* Add konectl::pairing to finish pairing after the replug
+- *(lib)* Add konectl::udev with the embedded udev rule
+- *(gui)* Add konectl-gui with the worker, demo mode and access page
+- *(lib)* Make with_profile public for Sensor and Buttons
+- *(lib)* Read the functions the mouse reports by itself
+- *(gui)* Add the Performance and Lighting pages
+- *(gui)* Add the Buttons page
+- *(gui)* Add the Device page
+- *(gui)* Add desktop file, AppStream metadata, icon and app ID
+- *(lib)* Trace the reports sent to and read from the mouse
+- *(cli)* Log to stderr with RUST_LOG
+- *(gui)* Log requests, changes and errors
+- *(gui)* Put the profile actions into one menu
+
+### Bug Fixes
+
+- *(lib)* Read a write back once more before calling it failed
+- *(gui)* Keep the command bar at four lines
+- *(flatpak)* Drop the appstreamcli check the SDK lacks
+- *(gui)* Add the time to the default backup file name
+- *(gui)* Give the app icon a light rim
+- *(gui)* Show the file name for files from the Flatpak file dialog
+
+### Refactor
+
+- *(cli)* Use the library for safety backups, pairing and udev
+
+### Documentation
+
+- Describe GUI development and the demo mode
+- Describe the hardware tests of the GUI
+- Describe what the battery effect shows
+- Describe the desktop app and its packages
+- Describe logging
+- Update the screenshots for the profile menu
+
 ## [0.3.0] - 2026-11-23
 
 ### Features
