@@ -305,13 +305,13 @@ impl Worker {
                 note: Some(format!(
                     "Saved {} profiles to {}.",
                     backup.profiles.len(),
-                    path.display()
+                    command_line::shown_path(path)
                 )),
                 select: None,
             }),
             Err(error) => self.send(Event::Error(format!(
                 "Could not write {}: {error}",
-                path.display()
+                command_line::shown_path(path)
             ))),
         }
     }
@@ -325,13 +325,13 @@ impl Worker {
                 let note: String = format!(
                     "Restored {} profiles from {}.",
                     backup.profiles.len(),
-                    path.display()
+                    command_line::shown_path(path)
                 );
                 self.restore(&backup, command_line::restore(path), note, now);
             }
             Err(problem) => self.send(Event::Error(format!(
                 "Could not use {}: {problem}",
-                path.display()
+                command_line::shown_path(path)
             ))),
         }
     }

@@ -301,17 +301,30 @@ pub fn pair() -> CommandLines {
 }
 
 pub fn save_backup(path: &Path) -> CommandLines {
-    one(format!(
-        "konectl backup {}",
-        shell_quote(&path.to_string_lossy())
-    ))
+    one(format!("konectl backup {}", shell_quote(&shown_path(path))))
 }
 
 pub fn restore(path: &Path) -> CommandLines {
     one(format!(
         "konectl restore {}",
-        shell_quote(&path.to_string_lossy())
+        shell_quote(&shown_path(path))
     ))
+}
+
+/// A file the user chose, as the user knows it. Inside a Flatpak the file
+/// dialog hands out paths of the document portal (`/run/user/1000/doc/…`,
+/// `/run/flatpak/doc/…`) that are not where the file is: only its name then.
+pub fn shown_path(path: &Path) -> String {
+    let under_user_portal: bool = path.starts_with("/run/user")
+        && path
+            .components()
+            .nth(4)
+            .is_some_and(|component| component.as_os_str() == "doc");
+    let in_portal: bool = under_user_portal || path.starts_with("/run/flatpak/doc");
+    match path.file_name() {
+        Some(name) if in_portal => name.to_string_lossy().into_owned(),
+        _ => path.display().to_string(),
+    }
 }
 
 fn one(line: String) -> CommandLines {
@@ -610,5 +623,25 @@ mod tests {
 
         after.profiles.pop();
         assert!(!backup(&before, &after).complete);
+    }
+    #[test]
+    fn portal_paths_show_only_the_file_name() {
+        let portal = Path::new("/run/user/1000/doc/fL1pFBRb/konectl-backup-2026-11-25-1329.txt");
+        assert_eq!(shown_path(portal), "konectl-backup-2026-11-25-1329.txt");
+        assert_eq!(
+            save_backup(portal).lines,
+            ["konectl backup konectl-backup-2026-11-25-1329.txt"]
+        );
+        assert_eq!(
+            shown_path(Path::new("/run/flatpak/doc/abc/mouse.txt")),
+            "mouse.txt"
+        );
+        // Outside the portal, the whole path.
+        let home = Path::new("/home/user/backups/mouse.txt");
+        assert_eq!(shown_path(home), "/home/user/backups/mouse.txt");
+        assert_eq!(
+            restore(Path::new("/run/user/1000/other/mouse.txt")).lines,
+            ["konectl restore /run/user/1000/other/mouse.txt"]
+        );
     }
 }
