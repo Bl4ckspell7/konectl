@@ -5,6 +5,7 @@ import { Lighting } from "globals/lighting.slint";
 import { Performance, StageView } from "globals/performance.slint";
 import { ButtonPage, ButtonView } from "globals/buttons.slint";
 import { DeviceSettings } from "globals/device.slint";
+import { Icons } from "globals/icons.slint";
 import { Theme } from "globals/theme.slint";
 import { Sidebar } from "components/widgets/sidebar.slint";
 import { Banner, BannerKind } from "components/widgets/banner.slint";
@@ -45,6 +46,7 @@ export component AppWindow inherits Window {
     HorizontalLayout {
         Sidebar {
             pages: root.pages;
+            icons: [Icons.gauge, Icons.lightbulb, Icons.cursor-click, Icons.settings];
             current <=> AppState.page;
             enabled: AppState.has-snapshot;
             headline: AppState.state == MouseState.connected ? AppState.device.connection
@@ -84,6 +86,8 @@ export component AppWindow inherits Window {
 
                         Button {
                             text: "Undo";
+                            icon: Icons.undo;
+                            colorize-icon: true;
                             enabled: root.idle && AppState.can-undo;
                             clicked => {
                                 AppState.undo();
@@ -92,6 +96,8 @@ export component AppWindow inherits Window {
 
                         Button {
                             text: "Reload";
+                            icon: Icons.sync;
+                            colorize-icon: true;
                             enabled: root.connected && !AppState.busy;
                             clicked => {
                                 AppState.reload();

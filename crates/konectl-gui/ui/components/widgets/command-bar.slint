@@ -2,6 +2,7 @@
 // restore or its undo can take dozens of lines: the bar shows up to four and
 // scrolls; Copy copies all.
 import { Button, Palette, ScrollView } from "std-widgets.slint";
+import { Icons } from "../../globals/icons.slint";
 import { Theme } from "../../globals/theme.slint";
 
 export component CommandBar inherits Rectangle {
@@ -68,6 +69,8 @@ export component CommandBar inherits Rectangle {
 
             Button {
                 text: "Copy";
+                icon: Icons.copy;
+                colorize-icon: true;
                 enabled: root.commands != "";
                 clicked => {
                     lines.select-all();

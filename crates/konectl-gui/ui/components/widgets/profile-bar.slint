@@ -2,6 +2,7 @@
 // one menu to activate, add, colour and remove them.
 import { Button, Palette } from "std-widgets.slint";
 import { AppState, MouseState, ProfileView } from "../../globals/app-state.slint";
+import { Icons } from "../../globals/icons.slint";
 import { Theme } from "../../globals/theme.slint";
 import { ColorButton } from "color-picker.slint";
 
@@ -68,6 +69,7 @@ component ProfileChip inherits Rectangle {
 // An entry of the profile menu.
 component MenuEntry inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> enabled: true;
     callback clicked();
 
@@ -92,14 +94,30 @@ component MenuEntry inherits Rectangle {
         }
     }
 
+    property <brush> ink: root.enabled ? Palette.foreground : Theme.muted;
+
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+                colorize: root.ink;
+                accessible-role: none;
+            }
+        }
 
         Text {
             text: root.text;
             vertical-alignment: center;
-            color: root.enabled ? Palette.foreground : Theme.muted;
+            color: root.ink;
+            horizontal-stretch: 1;
         }
     }
 }
@@ -151,7 +169,9 @@ export component ProfileBar {
         }
 
         menu-button := Button {
-            text: "Profile ▾";
+            text: "Profile";
+            icon: Icons.chevron-down;
+            colorize-icon: true;
             enabled: root.idle;
             clicked => {
                 menu.show();
@@ -178,6 +198,7 @@ export component ProfileBar {
 
                 MenuEntry {
                     text: root.selected.active ? "Profile " + AppState.profile + " is active" : "Activate profile " + AppState.profile;
+                    icon: Icons.checkmark-circle;
                     enabled: root.idle && !root.selected.active;
                     clicked => {
                         AppState.activate-profile(AppState.profile);
@@ -186,6 +207,7 @@ export component ProfileBar {
 
                 MenuEntry {
                     text: "Add a copy of profile " + AppState.profile;
+                    icon: Icons.copy-add;
                     enabled: root.idle && AppState.profiles.length < 5;
                     clicked => {
                         AppState.add-profile(AppState.profile);
@@ -194,6 +216,7 @@ export component ProfileBar {
 
                 MenuEntry {
                     text: "Colour …";
+                    icon: Icons.color;
                     enabled: root.idle;
                     clicked => {
                         colour.open();
@@ -202,6 +225,7 @@ export component ProfileBar {
 
                 MenuEntry {
                     text: "Remove profile " + AppState.profile + " …";
+                    icon: Icons.delete;
                     enabled: root.idle && !root.selected.active && AppState.profiles.length > 1;
                     clicked => {
                         confirm.show();
