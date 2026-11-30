@@ -200,7 +200,7 @@ inconsistently. konectl only sets the bit; the behaviour was not measured.
 | `06`   | wave                             |
 | `08`   | blinking                         |
 | `09`   | AIMO (intelligent lighting)      |
-| `0a`   | battery indication (Swarm sets brightness to 100); at full battery the mouse breathes in the zone colours, and Swarm sends no live colours for it. About a second after the write the mouse sets brightness and speed itself (`50` and `08` at 87 % battery), so they read back differently |
+| `0a`   | battery indication (Swarm sets brightness to 100; it sends no live colours for it). About a second after the write the mouse shows the battery level with colours, brightness and speed it sets itself, and reads them back: `51ff00`, `50`, `08` at 87 %; `f9b950`, `3c`, `07` at 60 % |
 
 The colours are kept when switching effects. With effect `09`, `90 01` answers
 with the colours that are currently shown, not the saved ones.

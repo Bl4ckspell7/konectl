@@ -64,8 +64,8 @@ export component LedPreview {
     // the same cycle.
     property <float> period: 7 - (root.speed - 1) * 0.42;
     property <float> phase: root.seconds / root.period - floor(root.seconds / root.period);
-    // Battery: at full battery the mouse breathes in its colours, with the
-    // official software too.
+    // Battery: the mouse breathes in colours it picks for the battery level
+    // (the ones read from it after a reload).
     property <float> pulse: root.effect == 0 ? 0
         : root.effect == 2 || root.effect == 7 ? (1 - cos(root.phase * 360deg)) / 2
         : root.effect == 3 ? root.heartbeat(root.phase)

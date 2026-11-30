@@ -1474,22 +1474,28 @@ mod tests {
     }
 
     #[test]
-    fn battery_lighting_is_verified_without_brightness_and_speed() {
+    fn battery_lighting_is_verified_by_effect_only() {
         let mut settings = start_settings();
         settings
             .lighting
             .set_effect(Effect::Battery)
             .expect("known effect");
-        // The mouse sets brightness and speed itself (80 % and 8 at 87 %).
+        // The mouse shows the battery level itself (60 %: orange, brightness
+        // 60 %, speed 7).
         let mut shown = settings;
-        shown.lighting.set_brightness(80).expect("brightness");
-        shown.lighting.set_speed(8).expect("speed");
+        shown.lighting.set_brightness(60).expect("brightness");
+        shown.lighting.set_speed(7).expect("speed");
+        shown.lighting.set_left(Rgb::new(0xf9, 0xb9, 0x50));
+        shown.lighting.set_right(Rgb::new(0xf9, 0xb9, 0x50));
         let mut mouse = connect(write_batches(&shown));
         mouse.write_settings(&settings).expect("write");
-        // Another colour is a difference.
-        let mut recoloured = shown;
-        recoloured.lighting.set_left(Rgb::new(1, 2, 3));
-        assert!(!settings.lighting.matches_stored(&recoloured.lighting));
+        // Another effect is a difference.
+        let mut other = shown;
+        other
+            .lighting
+            .set_effect(Effect::Static)
+            .expect("known effect");
+        assert!(!settings.lighting.matches_stored(&other.lighting));
     }
 
     #[test]

@@ -1241,7 +1241,9 @@ fn print_settings(settings: &ProfileSettings, active_profile: u8) {
         println!("(with AIMO the mouse reports the colours it shows, not saved ones)");
     }
     if lighting.effect() == Effect::Battery {
-        println!("(for the battery indication the mouse sets brightness and speed itself)");
+        println!(
+            "(for the battery indication the mouse sets colours, brightness and speed itself)"
+        );
     }
 }
 

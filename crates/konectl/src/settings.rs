@@ -558,8 +558,9 @@ pub enum Effect {
     Blinking,
     /// "AIMO intelligent lighting" in the official software.
     Aimo,
-    /// "Battery indication" in the official software. At full battery the
-    /// mouse breathes in the zone colours, with the official software too.
+    /// "Battery indication" in the official software. The mouse breathes in
+    /// colours, brightness and speed it sets to the battery level itself
+    /// (green at 87 %, orange at 60 %), and reports those.
     Battery,
     /// An effect konectl does not know.
     Other(u8),
@@ -671,19 +672,13 @@ impl Lighting {
         Effect::from_code(self.bytes[Self::EFFECT])
     }
 
-    /// Whether `stored`, as read from the mouse, holds this lighting. Some
-    /// values the mouse changes by itself, so they are not compared: with
-    /// AIMO it reports the colours it shows (only the effect is compared),
-    /// and with the battery indication it sets brightness and speed.
+    /// Whether `stored`, as read from the mouse, holds this lighting. With
+    /// AIMO the mouse reports the colours it shows, and for the battery
+    /// indication it sets colours, brightness and speed to the battery level
+    /// itself: for both only the effect is compared.
     pub fn matches_stored(&self, stored: &Self) -> bool {
         match self.effect() {
-            Effect::Aimo => stored.effect() == Effect::Aimo,
-            Effect::Battery => {
-                let mut expected: Self = *self;
-                expected.bytes[Self::BRIGHTNESS] = stored.bytes[Self::BRIGHTNESS];
-                expected.bytes[Self::SPEED] = stored.bytes[Self::SPEED];
-                expected == *stored
-            }
+            Effect::Aimo | Effect::Battery => stored.effect() == self.effect(),
             _ => self == stored,
         }
     }
