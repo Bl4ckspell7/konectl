@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] - 2026-11-30
+
+### Features
+
+- *(gui)* Add Fluent System Icons
+- *(gui)* Show icons in the sidebar, header and profile menu
+- *(gui)* Add icons for banners, status and profile actions
+- *(gui)* Rework the window after a design review
+
+### Bug Fixes
+
+- Verify the battery indication without brightness and speed
+- Verify the battery indication by its effect only
+- *(gui)* No colour controls for the battery indication
+
+### Documentation
+
+- Update the screenshots for the icons
+- What AUTO and energy saving do, new screenshots
+
 ## [0.4.0] - 2026-11-29
 
 ### Features
