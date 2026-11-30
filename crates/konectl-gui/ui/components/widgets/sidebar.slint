@@ -4,6 +4,7 @@ import { Theme } from "../../globals/theme.slint";
 
 component NavItem inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> selected;
     in property <bool> enabled: true;
     callback clicked();
@@ -30,22 +31,40 @@ component NavItem inherits Rectangle {
         }
     }
 
+    property <brush> ink: root.selected ? Palette.selection-foreground
+        : root.enabled ? Palette.foreground : Theme.muted;
+
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+                colorize: root.ink;
+                accessible-role: none;
+            }
+        }
 
         Text {
             text: root.text;
             vertical-alignment: center;
-            color: root.selected ? Palette.selection-foreground
-                : root.enabled ? Palette.foreground : Theme.muted;
+            color: root.ink;
             font-weight: root.selected ? 600 : 400;
+            horizontal-stretch: 1;
         }
     }
 }
 
 export component Sidebar inherits Rectangle {
     in property <[string]> pages;
+    // One per page.
+    in property <[image]> icons;
     in-out property <int> current;
     in property <bool> enabled;
     // The state of the mouse: a headline, the battery and details.
@@ -76,6 +95,7 @@ export component Sidebar inherits Rectangle {
 
         for page[index] in root.pages: NavItem {
             text: page;
+            icon: root.icons[index];
             selected: root.enabled && index == root.current;
             enabled: root.enabled;
             clicked => {
