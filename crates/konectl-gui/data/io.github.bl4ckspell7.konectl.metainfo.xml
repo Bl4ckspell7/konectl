@@ -43,16 +43,16 @@
 
   <screenshots>
     <screenshot type="default">
+      <caption>Button functions</caption>
+      <image>https://raw.githubusercontent.com/Bl4ckspell7/konectl/main/docs/screenshots/buttons.png</image>
+    </screenshot>
+    <screenshot>
       <caption>Performance: DPI stages and sensor settings</caption>
       <image>https://raw.githubusercontent.com/Bl4ckspell7/konectl/main/docs/screenshots/performance.png</image>
     </screenshot>
     <screenshot>
       <caption>Lighting with a live preview</caption>
       <image>https://raw.githubusercontent.com/Bl4ckspell7/konectl/main/docs/screenshots/lighting.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Button functions</caption>
-      <image>https://raw.githubusercontent.com/Bl4ckspell7/konectl/main/docs/screenshots/buttons.png</image>
     </screenshot>
     <screenshot>
       <caption>Device: pairing, backups and settings for the whole mouse</caption>
