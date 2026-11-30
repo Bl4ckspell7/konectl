@@ -1,0 +1,34 @@
+// Keyboard focus for a custom control: Tab reaches it, Enter or Space
+// activates it, and a ring shows the focus. Clicks do not take the focus, so
+// the ring only shows while the keyboard is used.
+import { Palette } from "std-widgets.slint";
+
+export component KeyFocus {
+    in property <bool> enabled: true;
+    in property <length> radius;
+    callback activated();
+    out property <bool> has-focus: scope.has-focus;
+    forward-focus: scope;
+
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.activated();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if scope.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-width: 2px;
+        border-color: Palette.accent-background;
+        border-radius: root.radius + 3px;
+    }
+}

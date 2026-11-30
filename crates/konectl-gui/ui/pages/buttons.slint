@@ -1,60 +1,80 @@
-// The Buttons page: the function of each button, in both layers.
-import { Button, ComboBox, LineEdit, Palette, SpinBox } from "std-widgets.slint";
+// The Buttons page: the drawing of the mouse, and the list of its buttons.
+// The selected button opens in the list to choose its function.
+import {
+    Button,
+    ComboBox,
+    LineEdit,
+    Palette,
+    SpinBox,
+} from "std-widgets.slint";
 import { ButtonPage, ButtonView } from "../globals/buttons.slint";
 import { Theme } from "../globals/theme.slint";
-import { Group, Row } from "../components/widgets/group.slint";
+import { WindowSize } from "../globals/window.slint";
+import { Caption, Group, Row } from "../components/widgets/group.slint";
+import { KeyFocus } from "../components/widgets/focus.slint";
+import { DialogButtons, Modal } from "../components/widgets/modal.slint";
 import { MouseDiagram } from "../components/mouse-diagram.slint";
 
-// A row of the button list: number, name, function.
-component ButtonRow inherits Rectangle {
+// The width of the number and of the name in the list.
+global ListColumns {
+    out property <length> number: 14px;
+    out property <length> name: 140px;
+    out property <length> spacing: 10px;
+    // Where the editor starts: under the function.
+    out property <length> indent: 8px + self.number + self.spacing + self.name + self.spacing;
+}
+
+// What a button does, with a key drawn as a keycap.
+component Does {
     in property <ButtonView> view;
-    in property <bool> selected;
-    callback clicked();
-
-    min-height: 30px;
-    border-radius: 6px;
-    background: root.selected ? Palette.selection-background
-        : touch.has-hover ? Palette.control-background : transparent;
-    accessible-role: list-item;
-    accessible-label: "Button " + root.view.number + ", " + root.view.name + ": " + root.view.function;
-    accessible-item-selected: root.selected;
-    accessible-action-default => {
-        root.clicked();
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 10px;
-
-        Text {
-            text: root.view.number;
-            min-width: 14px;
-            font-weight: 600;
-            vertical-alignment: center;
-            color: root.selected ? Palette.selection-foreground : Palette.foreground;
-        }
-
-        Text {
-            text: root.view.name;
-            min-width: 130px;
-            vertical-alignment: center;
-            color: root.selected ? Palette.selection-foreground : Theme.muted;
-        }
+        spacing: 6px;
 
         Text {
             text: root.view.function;
-            horizontal-stretch: 1;
+            color: root.view.locked ? Theme.muted : Palette.foreground;
             vertical-alignment: center;
             overflow: elide;
-            color: root.selected ? Palette.selection-foreground : Palette.foreground;
+            horizontal-stretch: root.view.key-cap == "" ? 1 : 0;
+            accessible-role: none;
+        }
+
+        if root.view.key-cap != "": VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                border-width: 1px;
+                border-color: Theme.mouse-part-border;
+                border-radius: 4px;
+                background: Palette.control-background;
+                height: 22px;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+
+                    Text {
+                        text: root.view.key-cap;
+                        font-family: "monospace";
+                        font-size: Theme.label-size;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+
+        if root.view.key-name != "": Text {
+            text: "(" + root.view.key-name + ")";
+            color: Theme.muted;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        if root.view.key-cap != "": Rectangle {
+            horizontal-stretch: 1;
         }
     }
 }
@@ -81,55 +101,419 @@ component MacroWrite {
     }
 
     confirm := PopupWindow {
-        x: root.width - 380px;
-        y: -self.height - 6px;
-        width: 380px;
-        close-policy: close-on-click-outside;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: WindowSize.width;
+        height: WindowSize.height;
+        close-policy: no-auto-close;
 
-        Rectangle {
-            background: Palette.background;
-            border-radius: Theme.radius;
-            border-width: 1px;
-            border-color: Palette.border;
-            drop-shadow-blur: 10px;
-            drop-shadow-color: Theme.shadow;
+        Modal {
+            title: "Replace the macro of " + ButtonPage.macro-shared + "?";
+            cancel => {
+                confirm.close();
+            }
 
-            VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
+            Text {
+                text: "The mouse keeps one macro per button for all profiles, so " + ButtonPage.macro-shared + " will play the new one too.";
+                wrap: word-wrap;
+            }
 
-                Text {
-                    text: "Replace the macro of " + ButtonPage.macro-shared + "?";
-                    font-weight: 600;
-                    wrap: word-wrap;
+            Text {
+                text: "The old keys cannot be read back.";
+                wrap: word-wrap;
+                color: Theme.muted;
+            }
+
+            DialogButtons {
+                Button {
+                    text: "Cancel";
+                    init => {
+                        self.focus();
+                    }
+                    clicked => {
+                        confirm.close();
+                    }
                 }
 
+                Button {
+                    text: "Replace the macro";
+                    enabled: root.idle;
+                    clicked => {
+                        confirm.close();
+                        ButtonPage.write-macro();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The function of the selected button: what its group needs filled in.
+component Editor {
+    in property <bool> idle;
+
+    VerticalLayout {
+        spacing: Theme.spacing;
+
+        if ButtonPage.current != "": Caption {
+            text: "Now: " + ButtonPage.current;
+        }
+
+        if ButtonPage.note != "": Caption {
+            text: ButtonPage.note;
+        }
+
+        if ButtonPage.kind == "list" && ButtonPage.functions.length > 1: ComboBox {
+            accessible-label: "Function";
+            model: ButtonPage.functions;
+            current-index <=> ButtonPage.function;
+            enabled: root.idle;
+            max-height: self.min-height;
+            selected => {
+                ButtonPage.choose-function(self.current-index);
+            }
+        }
+
+        if ButtonPage.kind == "key": HorizontalLayout {
+            spacing: Theme.spacing;
+
+            LineEdit {
+                accessible-label: "Key";
+                text <=> ButtonPage.key;
+                placeholder-text: "ctrl+c";
+                enabled: root.idle;
+                edited(text) => {
+                    ButtonPage.check-key(text);
+                }
+                accepted(text) => {
+                    ButtonPage.set-key(text);
+                }
+            }
+
+            Button {
+                text: "Set";
+                enabled: root.idle && ButtonPage.key != "" && ButtonPage.key-problem == "";
+                clicked => {
+                    ButtonPage.set-key(ButtonPage.key);
+                }
+            }
+        }
+
+        if ButtonPage.kind == "key": Text {
+            text: ButtonPage.key-problem != "" ? ButtonPage.key-problem
+                : "A key with modifiers: ctrl+c, shift+alt+f5, home, or modifiers alone: ctrl.";
+            wrap: word-wrap;
+            font-size: Theme.helper-size;
+            color: ButtonPage.key-problem != "" ? Theme.error-text : Theme.muted;
+        }
+
+        if ButtonPage.kind == "easy-aim": HorizontalLayout {
+            spacing: Theme.spacing;
+
+            SpinBox {
+                minimum: 100;
+                maximum: 19000;
+                step-size: 50;
+                value <=> ButtonPage.easy-aim-dpi;
+                enabled: root.idle;
+                accessible-label: "DPI while held";
+            }
+
+            Text {
+                text: "DPI while held";
+                vertical-alignment: center;
+                color: Theme.muted;
+                accessible-role: none;
+            }
+
+            Button {
+                text: "Set";
+                enabled: root.idle;
+                clicked => {
+                    ButtonPage.set-easy-aim(ButtonPage.easy-aim-dpi);
+                }
+            }
+        }
+
+        if ButtonPage.kind == "macro": VerticalLayout {
+            spacing: Theme.spacing;
+
+            LineEdit {
+                accessible-label: "Macro keys";
+                text <=> ButtonPage.macro-keys;
+                placeholder-text: "ctrl+c, 50ms, ctrl+v";
+                enabled: root.idle;
+                edited(text) => {
+                    ButtonPage.check-macro(text);
+                }
+            }
+
+            Text {
+                text: ButtonPage.macro-problem != "" ? ButtonPage.macro-problem
+                    : "Keys with modifiers, down:KEY and up:KEY, and pauses such as 50ms (20 ms between keys otherwise), separated by commas; at most 100 key events.";
+                wrap: word-wrap;
+                font-size: Theme.helper-size;
+                color: ButtonPage.macro-problem != "" ? Theme.error-text : Theme.muted;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.spacing;
+
                 Text {
-                    text: "The mouse keeps one macro per button for all profiles, so " + ButtonPage.macro-shared + " will play the new one too. The old keys cannot be read back.";
-                    wrap: word-wrap;
+                    text: "Plays";
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+
+                ComboBox {
+                    accessible-label: "How the macro plays";
+                    model: ButtonPage.macro-modes;
+                    current-index <=> ButtonPage.macro-mode;
+                    enabled: root.idle;
+                    max-height: self.min-height;
+                }
+
+                if ButtonPage.macro-mode == 1: SpinBox {
+                    minimum: 2;
+                    maximum: 99;
+                    value <=> ButtonPage.macro-repeat;
+                    enabled: root.idle;
+                    accessible-label: "Times";
+                }
+
+                if ButtonPage.macro-mode == 1: Text {
+                    text: "times";
                     color: Theme.muted;
+                    vertical-alignment: center;
+                    accessible-role: none;
                 }
+            }
 
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: Theme.spacing;
+            Caption {
+                text: "The mouse cannot report a macro's keys, so they cannot be shown or undone; Undo only gives the button its old function back.";
+            }
 
-                    Button {
-                        text: "Cancel";
-                        clicked => {
-                            confirm.close();
-                        }
+            MacroWrite {
+                idle: root.idle;
+            }
+        }
+    }
+}
+
+// A button in the list; the selected one opens to choose its function.
+component ButtonRow inherits Rectangle {
+    in property <ButtonView> view;
+    in property <bool> selected;
+    in property <bool> idle;
+    callback clicked();
+
+    property <bool> hover: touch.has-hover;
+    changed hover => {
+        if self.hover {
+            ButtonPage.hovered = root.view.number;
+        } else if ButtonPage.hovered == root.view.number {
+            ButtonPage.hovered = 0;
+        }
+    }
+
+    border-radius: 6px;
+    border-width: root.selected ? 1px : 0;
+    border-color: Palette.accent-background;
+    background: root.selected ? Theme.accent-tint
+        : ButtonPage.hovered == root.view.number ? Palette.control-background : transparent;
+    accessible-role: list-item;
+    accessible-label: "Button " + root.view.number + ", " + root.view.name + ": " + root.view.function
+        + (root.view.key-cap != "" ? " " + root.view.key-cap : "")
+        + (root.view.key-name != "" ? " (" + root.view.key-name + ")" : "");
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    // Under the controls: a click beside them selects the row.
+    // Under the controls: a click beside them selects the row. Not on the
+    // selected row: a click in its editor must keep the group being chosen.
+    touch := TouchArea {
+        enabled: !root.selected;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    // The selected row gets room around its controls; the left edge stays,
+    // so its number and name line up with the other rows.
+    VerticalLayout {
+        padding-top: root.selected ? 8px : 0;
+        padding-bottom: root.selected ? 12px : 0;
+        spacing: root.selected ? 8px : 0;
+
+        HorizontalLayout {
+            min-height: 34px;
+            padding-left: 8px;
+            padding-right: root.selected ? 12px : 8px;
+            spacing: ListColumns.spacing;
+
+            Text {
+                text: root.view.number;
+                min-width: ListColumns.number;
+                max-width: ListColumns.number;
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.view.name;
+                min-width: ListColumns.name;
+                max-width: ListColumns.name;
+                color: root.selected ? Palette.foreground : Theme.muted;
+                font-weight: root.selected ? 600 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if !root.selected || ButtonPage.groups.length == 0: Does {
+                view: root.view;
+                horizontal-stretch: 1;
+            }
+
+            if root.selected && ButtonPage.groups.length > 0: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+
+                ComboBox {
+                    accessible-label: "Function of button " + root.view.number;
+                    model: ButtonPage.groups;
+                    current-index <=> ButtonPage.group;
+                    enabled: root.idle;
+                    max-height: self.min-height;
+                    selected => {
+                        ButtonPage.choose-group(self.current-index);
                     }
+                }
+            }
+        }
 
-                    Button {
-                        text: "Replace";
-                        primary: true;
-                        enabled: root.idle;
-                        clicked => {
-                            confirm.close();
-                            ButtonPage.write-macro();
-                        }
-                    }
+        // Under the function, so it reads as part of it.
+        if root.selected && (ButtonPage.note != "" || ButtonPage.current != "" || ButtonPage.kind == "key"
+            || ButtonPage.kind == "easy-aim" || ButtonPage.kind == "macro"
+            || (ButtonPage.kind == "list" && ButtonPage.functions.length > 1)): HorizontalLayout {
+            padding-left: ListColumns.indent;
+            padding-right: 12px;
+
+            Editor {
+                idle: root.idle;
+            }
+        }
+    }
+
+    // Stays on the selected row too, so selecting with the keyboard keeps
+    // the focus.
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        radius: root.border-radius;
+        activated => {
+            if !root.selected {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component DrawingCard {
+    in property <[string]> names;
+
+    Group {
+        HorizontalLayout {
+            spacing: Theme.spacing;
+
+            Button {
+                text: "Standard";
+                primary: !ButtonPage.easy-shift;
+                accessible-label: "Standard layer";
+                clicked => {
+                    ButtonPage.show-layer(false);
+                }
+            }
+
+            Button {
+                text: "Easy-Shift";
+                primary: ButtonPage.easy-shift;
+                accessible-label: "Easy-Shift layer";
+                clicked => {
+                    ButtonPage.show-layer(true);
+                }
+            }
+        }
+
+        Caption {
+            text: ButtonPage.layer-note;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 4px;
+
+            MouseDiagram {
+                selected: ButtonPage.button;
+                names: root.names;
+                hovered <=> ButtonPage.hovered;
+                layer: ButtonPage.easy-shift ? "Easy-Shift" : "";
+                muted: [
+                    ButtonPage.buttons[0].locked,
+                    ButtonPage.buttons[1].locked,
+                    ButtonPage.buttons[2].locked,
+                    ButtonPage.buttons[3].locked,
+                    ButtonPage.buttons[4].locked,
+                    ButtonPage.buttons[5].locked,
+                    ButtonPage.buttons[6].locked,
+                    ButtonPage.buttons[7].locked,
+                ];
+                select(number) => {
+                    ButtonPage.select(number);
+                }
+            }
+        }
+    }
+}
+
+component FunctionsCard {
+    in property <bool> idle;
+
+    Group {
+        title: ButtonPage.easy-shift ? "Functions with Easy-Shift" : "Functions";
+
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: ListColumns.spacing;
+
+            Caption {
+                text: "Button";
+                min-width: ListColumns.number + ListColumns.spacing + ListColumns.name;
+                max-width: ListColumns.number + ListColumns.spacing + ListColumns.name;
+                wrap: no-wrap;
+            }
+
+            Caption {
+                text: "Does";
+                horizontal-stretch: 1;
+                wrap: no-wrap;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+
+            for view in ButtonPage.buttons: ButtonRow {
+                view: view;
+                idle: root.idle;
+                selected: view.number == ButtonPage.button;
+                clicked => {
+                    ButtonPage.select(view.number);
                 }
             }
         }
@@ -138,249 +522,58 @@ component MacroWrite {
 
 export component ButtonsPage {
     in property <bool> idle;
-    property <[string]> names: ["Left button", "Right button", "Wheel click", "Wheel up", "Wheel down", "Side button, front", "Side button, rear", "Profile button"];
-    property <length> label-width: 90px;
+    // The width its cards need side by side; below it the window sets
+    // `stacked` and they go under each other.
+    out property <length> wide-width: 760px;
+    in property <bool> stacked;
+    property <[string]> names: [
+        "Left button",
+        "Right button",
+        "Wheel click",
+        "Wheel up",
+        "Wheel down",
+        "Side button, front",
+        "Side button, rear",
+        "Profile button"
+    ];
 
-    HorizontalLayout {
-        spacing: Theme.padding;
+    VerticalLayout {
+        if !root.stacked: HorizontalLayout {
+            spacing: Theme.padding;
 
-        Group {
-            title: "Buttons";
-            horizontal-stretch: 0;
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
 
-            HorizontalLayout {
-                spacing: Theme.spacing;
-
-                Button {
-                    text: "Standard";
-                    primary: !ButtonPage.easy-shift;
-                    clicked => {
-                        ButtonPage.show-layer(false);
-                    }
-                }
-
-                Button {
-                    text: "Easy-Shift";
-                    primary: ButtonPage.easy-shift;
-                    clicked => {
-                        ButtonPage.show-layer(true);
-                    }
-                }
-            }
-
-            Text {
-                text: ButtonPage.easy-shift
-                    ? "While an Easy-Shift button is held."
-                    : "Normally.";
-                font-size: 12px;
-                color: Theme.muted;
-            }
-
-            HorizontalLayout {
-                alignment: center;
-
-                MouseDiagram {
-                    selected: ButtonPage.button;
+                DrawingCard {
                     names: root.names;
-                    select(number) => {
-                        ButtonPage.select(number);
-                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
+                min-width: 400px;
+
+                FunctionsCard {
+                    idle: root.idle;
                 }
             }
         }
 
-        VerticalLayout {
+        if root.stacked: VerticalLayout {
             spacing: Theme.padding;
-            horizontal-stretch: 1;
-            min-width: 420px;
 
-            Group {
-                title: ButtonPage.easy-shift ? "Functions with Easy-Shift" : "Functions";
+            HorizontalLayout {
+                alignment: start;
 
-                for view in ButtonPage.buttons: ButtonRow {
-                    view: view;
-                    selected: view.number == ButtonPage.button;
-                    clicked => {
-                        ButtonPage.select(view.number);
-                    }
+                DrawingCard {
+                    names: root.names;
                 }
             }
 
-            Group {
-                title: ButtonPage.title;
-
-                Row {
-                    label: "Now";
-                    label-width: root.label-width;
-
-                    Text {
-                        text: ButtonPage.current;
-                        wrap: word-wrap;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                }
-
-                if ButtonPage.note != "": Text {
-                    text: ButtonPage.note;
-                    wrap: word-wrap;
-                    color: Theme.muted;
-                }
-
-                if ButtonPage.groups.length > 0: Row {
-                    label: "Function";
-                    label-width: root.label-width;
-
-                    ComboBox {
-                        accessible-label: "Kind of function";
-                        model: ButtonPage.groups;
-                        current-index <=> ButtonPage.group;
-                        enabled: root.idle;
-                        max-height: self.min-height;
-                        selected => {
-                            ButtonPage.choose-group(self.current-index);
-                        }
-                    }
-                }
-
-                if ButtonPage.kind == "list": Row {
-                    label: "";
-                    label-width: root.label-width;
-
-                    ComboBox {
-                        accessible-label: "Function";
-                        model: ButtonPage.functions;
-                        current-index <=> ButtonPage.function;
-                        enabled: root.idle;
-                        max-height: self.min-height;
-                        selected => {
-                            ButtonPage.choose-function(self.current-index);
-                        }
-                    }
-                }
-
-                if ButtonPage.kind == "key": VerticalLayout {
-                    spacing: Theme.spacing;
-
-                    Row {
-                        label: "Key";
-                        label-width: root.label-width;
-
-                        LineEdit {
-                            accessible-label: "Key";
-                            text <=> ButtonPage.key;
-                            placeholder-text: "ctrl+c";
-                            enabled: root.idle;
-                            edited(text) => {
-                                ButtonPage.check-key(text);
-                            }
-                            accepted(text) => {
-                                ButtonPage.set-key(text);
-                            }
-                        }
-
-                        Button {
-                            text: "Set";
-                            enabled: root.idle && ButtonPage.key != "" && ButtonPage.key-problem == "";
-                            clicked => {
-                                ButtonPage.set-key(ButtonPage.key);
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: ButtonPage.key-problem != "" ? ButtonPage.key-problem
-                            : "A key with modifiers: ctrl+c, shift+alt+f5, home, or modifiers alone: ctrl.";
-                        wrap: word-wrap;
-                        font-size: 12px;
-                        color: ButtonPage.key-problem != "" ? Theme.error-text : Theme.muted;
-                    }
-                }
-
-                if ButtonPage.kind == "easy-aim": Row {
-                    label: "DPI";
-                    label-width: root.label-width;
-
-                    SpinBox {
-                        minimum: 100;
-                        maximum: 19000;
-                        step-size: 50;
-                        value <=> ButtonPage.easy-aim-dpi;
-                        enabled: root.idle;
-                    }
-
-                    Button {
-                        text: "Set";
-                        enabled: root.idle;
-                        clicked => {
-                            ButtonPage.set-easy-aim(ButtonPage.easy-aim-dpi);
-                        }
-                    }
-                }
-
-                if ButtonPage.kind == "macro": VerticalLayout {
-                    spacing: Theme.spacing;
-
-                    Row {
-                        label: "Keys";
-                        label-width: root.label-width;
-
-                        LineEdit {
-                            accessible-label: "Macro keys";
-                            text <=> ButtonPage.macro-keys;
-                            placeholder-text: "ctrl+c, 50ms, ctrl+v";
-                            enabled: root.idle;
-                            edited(text) => {
-                                ButtonPage.check-macro(text);
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: ButtonPage.macro-problem != "" ? ButtonPage.macro-problem
-                            : "Keys with modifiers, down:KEY and up:KEY, and pauses such as 50ms (20 ms between keys otherwise), separated by commas; at most 100 key events.";
-                        wrap: word-wrap;
-                        font-size: 12px;
-                        color: ButtonPage.macro-problem != "" ? Theme.error-text : Theme.muted;
-                    }
-
-                    Row {
-                        label: "Plays";
-                        label-width: root.label-width;
-
-                        ComboBox {
-                            accessible-label: "How the macro plays";
-                            model: ButtonPage.macro-modes;
-                            current-index <=> ButtonPage.macro-mode;
-                            enabled: root.idle;
-                            max-height: self.min-height;
-                        }
-
-                        if ButtonPage.macro-mode == 1: SpinBox {
-                            minimum: 2;
-                            maximum: 99;
-                            value <=> ButtonPage.macro-repeat;
-                            enabled: root.idle;
-                        }
-
-                        if ButtonPage.macro-mode == 1: Text {
-                            text: "times";
-                            color: Theme.muted;
-                            vertical-alignment: center;
-                        }
-                    }
-
-                    Text {
-                        text: "The mouse cannot report a macro's keys, so they cannot be shown or undone; Undo only gives the button its old function back.";
-                        wrap: word-wrap;
-                        font-size: 12px;
-                        color: Theme.muted;
-                    }
-
-                    MacroWrite {
-                        idle: root.idle;
-                    }
-                }
+            FunctionsCard {
+                idle: root.idle;
             }
         }
     }

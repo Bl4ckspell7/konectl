@@ -103,6 +103,9 @@ pub fn show(ui: &AppWindow, snapshot: &Snapshot) {
     page.set_energy_saving_known(snapshot.energy_saving.is_some());
     page.set_energy_saving(snapshot.energy_saving.unwrap_or(false));
     page.set_wireless(snapshot.mode == ConnectionMode::Wireless);
+    page.set_calibration_seconds(
+        i32::try_from(konectl::LIFT_OFF_CALIBRATION_SECONDS).unwrap_or(i32::MAX),
+    );
     // The same in all profiles when set here; the active profile's otherwise.
     let active = snapshot
         .backup

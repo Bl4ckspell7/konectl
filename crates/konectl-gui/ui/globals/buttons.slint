@@ -4,19 +4,32 @@
 export struct ButtonView {
     number: int,
     name: string,
+    // What it does: "Key" for a key, which then is in `key-cap`.
     function: string,
+    // The key as on a keycap ("'", "Ctrl+C"), and its name when the cap is
+    // a sign ("apostrophe"); "" for other functions.
+    key-cap: string,
+    key-name: string,
+    // It has no function of its own in this layer (the held Easy-Shift
+    // button, or button 8 with Easy-Shift).
+    locked: bool,
 }
 
 export global ButtonPage {
     // The layer shown: standard, or while Easy-Shift is held.
     in-out property <bool> easy-shift;
-    // The selected button, 1–8.
+    // What the layer is ("What each button does.", "While you hold …").
+    in property <string> layer-note;
+    // The selected button, 1–8, and the one under the pointer (0: none) in
+    // the list or the drawing.
     in-out property <int> button: 7;
+    in-out property <int> hovered;
     in property <[ButtonView]> buttons;
-    in property <string> title;
-    in property <string> current;
-    // Why the button takes no function here, if so.
+    // Why the button takes no other function here, if so.
     in property <string> note;
+    // What the selected button does now, when the group shown does not
+    // have it ("" otherwise).
+    in property <string> current;
 
     // The groups of functions the selected button takes, and the chosen one.
     in property <[string]> groups;

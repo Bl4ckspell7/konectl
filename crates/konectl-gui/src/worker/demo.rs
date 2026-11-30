@@ -33,12 +33,21 @@ const PAIRING_STEP: Duration = if cfg!(test) {
 
 const FIXTURE: &str = include_str!("../../fixtures/demo-backup.txt");
 
+/// The value of [`DEMO_VAR`] when the user started the demo from the app
+/// ("Try the demo mouse"): the app then offers the way back.
+pub const TRIED: &str = "tried";
+
+/// Whether the user started this demo from the app.
+pub fn tried() -> bool {
+    std::env::var(DEMO_VAR).is_ok_and(|value| value == TRIED)
+}
+
 /// The demo state the environment asks for, if any.
 pub fn requested() -> Option<DemoState> {
     let value = std::env::var(DEMO_VAR).ok()?;
     let mut state = DemoState::new();
     match value.as_str() {
-        "1" => {}
+        "1" | TRIED => {}
         "no-access" => state.accessible = false,
         "asleep" => state.awake = false,
         "unplugged" => state.plugged_in = false,

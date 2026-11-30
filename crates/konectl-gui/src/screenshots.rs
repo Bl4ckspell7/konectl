@@ -55,11 +55,16 @@ pub fn run(directory: &Path) -> Result<(), String> {
     let state = ui.global::<AppState>();
     state.set_demo(true);
     state.set_manual_commands(crate::access::manual_commands().into());
+    ui::profiles::install_colours(&ui);
 
     let shot = |name: &str| save(&window, &directory.join(format!("{name}.ppm")));
     let mut model = Model::default();
 
-    for (name, start) in [("no-access", no_access()), ("searching", unplugged())] {
+    for (name, start) in [
+        ("no-access", no_access()),
+        ("searching", unplugged()),
+        ("asleep", asleep()),
+    ] {
         let (_, events) = demo_worker(start);
         apply_all(&ui, &mut model, events.take());
         shot(name)?;
@@ -80,6 +85,16 @@ pub fn run(directory: &Path) -> Result<(), String> {
     }
     ui.set_color_scheme(slint::language::ColorScheme::Light);
 
+    // The layer while Easy-Shift is held.
+    state.set_page(2);
+    ui.global::<crate::generated::ButtonPage>()
+        .set_easy_shift(true);
+    ui::buttons::show(&ui, &mut model);
+    shot("buttons-easy-shift")?;
+    ui.global::<crate::generated::ButtonPage>()
+        .set_easy_shift(false);
+    ui::buttons::show(&ui, &mut model);
+
     state.set_page(0);
     worker.handle(
         Request::Edit {
@@ -99,7 +114,10 @@ pub fn run(directory: &Path) -> Result<(), String> {
         &mut model,
         vec![Event::Asleep, Event::ChangedElsewhere],
     );
-    state.set_error("Example error: the mouse rejected the sensor write.".into());
+    state.set_error(
+        "Couldn't change the sensor settings: the mouse refused it. The page shows what the mouse has now."
+            .into(),
+    );
     shot("banners")?;
 
     // The smallest window, with all five profiles: nothing may be cut off.
@@ -112,15 +130,52 @@ pub fn run(directory: &Path) -> Result<(), String> {
             &events,
         )))],
     );
-    window.set_size(PhysicalSize::new(
-        (ui.get_layout_min_width() * SCALE) as u32,
-        (ui.get_layout_min_height() * SCALE) as u32,
-    ));
-    for (page, name) in ["performance", "lighting"].into_iter().enumerate() {
+    // Narrower than the sidebar's limit: an icon rail, cards stacked.
+    resize(&window, NARROW_WIDTH, NARROW_HEIGHT);
+    for (page, name) in ["performance", "lighting", "buttons", "device"]
+        .into_iter()
+        .enumerate()
+    {
+        state.set_page(i32::try_from(page).unwrap_or_default());
+        shot(&format!("narrow-{name}"))?;
+    }
+    // Twice: the first size may switch the layout to its narrow form, which
+    // lowers the minimum.
+    for _ in 0..2 {
+        resize(
+            &window,
+            ui.get_layout_min_width().ceil() as u32,
+            ui.get_layout_min_height().ceil() as u32,
+        );
+    }
+    log::info!(
+        "smallest window: {} x {}",
+        ui.get_layout_min_width(),
+        ui.get_layout_min_height()
+    );
+    for (page, name) in ["performance", "lighting", "buttons", "device"]
+        .into_iter()
+        .enumerate()
+    {
         state.set_page(i32::try_from(page).unwrap_or_default());
         shot(&format!("smallest-{name}"))?;
     }
     Ok(())
+}
+
+/// A narrow window, below the sidebar's limit.
+const NARROW_WIDTH: u32 = 780;
+const NARROW_HEIGHT: u32 = 620;
+
+/// Sets the window's logical size, and lets it lay itself out for it.
+fn resize(window: &MinimalSoftwareWindow, width: u32, height: u32) {
+    window.set_size(PhysicalSize::new(
+        (width as f32 * SCALE) as u32,
+        (height as f32 * SCALE) as u32,
+    ));
+    // Runs the `changed width` handlers that pick the narrow layout.
+    slint::platform::update_timers_and_animations();
+    window.draw_if_needed(|_| {});
 }
 
 /// The demo mouse with two profiles added.
@@ -158,6 +213,13 @@ fn no_access() -> DemoState {
 fn unplugged() -> DemoState {
     let mut state = DemoState::new();
     state.plugged_in = false;
+    state
+}
+
+/// The dongle is there, the mouse never answered.
+fn asleep() -> DemoState {
+    let mut state = DemoState::new();
+    state.awake = false;
     state
 }
 

@@ -59,15 +59,25 @@ export global AppState {
     in property <[ProfileView]> profiles;
     in-out property <int> profile;
     in property <ProfileView> selected-profile;
+    // The profile the mouse uses (0 when not known).
+    in property <int> active-profile;
     // What the last change did, or a note on it.
     in property <string> message;
-    // The same change with the CLI.
+    // The same change with the CLI: all commands, the last one, how many.
     in property <string> commands;
+    in property <string> command-last;
+    in property <int> command-count;
     in property <bool> can-undo;
 
     callback reload();
     callback retry();
     callback allow-access();
+    // Starts the app again on the demo mouse, or (leaving it) on the real one.
+    callback try-demo();
+    callback leave-demo();
+    // The user started the demo from the app, and a real mouse is connected.
+    in property <bool> demo-tried;
+    in property <bool> mouse-found;
     callback profile-selected(int);
     callback activate-profile(int);
     callback add-profile(int);
@@ -76,6 +86,8 @@ export global AppState {
     callback clear-profile-color(int);
     callback undo();
     pure callback parse-color(string) -> ParsedColor;
+    // "#rrggbb".
+    pure callback format-color(color) -> string;
 
     public function dismiss-error() {
         self.error = "";

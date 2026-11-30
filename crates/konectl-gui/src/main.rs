@@ -22,9 +22,12 @@ mod generated {
     slint::include_modules!();
 }
 
+use std::cell::Cell;
 use std::os::unix::process::CommandExt as _;
 use std::process::{Command, ExitCode};
+use std::rc::Rc;
 
+use backend::Restart;
 use generated::AppWindow;
 use slint::ComponentHandle as _;
 
@@ -76,13 +79,16 @@ fn main() -> ExitCode {
         };
     }
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(None) => ExitCode::SUCCESS,
+        // The user asked for the demo mouse (no mouse was found), or left it.
+        Ok(Some(Restart::Demo)) => restart_with(worker::demo::DEMO_VAR, Some(worker::demo::TRIED)),
+        Ok(Some(Restart::RealMouse)) => restart_with(worker::demo::DEMO_VAR, None),
         // Without a usable OpenGL driver (a VM without 3D, a remote session)
         // the window fails on its first frame, and the renderer cannot be
         // changed afterwards: start again with the software renderer.
         Err(error) if no_gpu(&error) && std::env::var_os(BACKEND_VAR).is_none() => {
             log::warn!("{error}; starting again with the software renderer");
-            restart_with_software_renderer()
+            restart_with(BACKEND_VAR, Some(SOFTWARE_RENDERER))
         }
         Err(error) => {
             eprintln!("konectl-gui: {error}");
@@ -91,17 +97,21 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<(), slint::PlatformError> {
+/// Runs the window; how to start again, if the user switched to or from
+/// the demo mouse.
+fn run() -> Result<Option<Restart>, slint::PlatformError> {
     let window = AppWindow::new()?;
     // Matches the desktop file (data/), so the desktop shows its name and icon.
     slint::set_xdg_app_id(APP_ID)?;
-    let worker = backend::start(&window)
+    let restart: Rc<Cell<Option<Restart>>> = Rc::default();
+    let worker = backend::start(&window, restart.clone())
         .map_err(|error| slint::PlatformError::Other(format!("could not start: {error}")))?;
     let result = window.run();
     // Waits for the current request: closing in the middle of reading a
     // profile would leave that profile selected on the mouse.
     worker.stop();
-    result
+    result?;
+    Ok(restart.get())
 }
 
 /// Whether a platform error is about drawing rather than about the app.
@@ -112,8 +122,10 @@ fn no_gpu(error: &slint::PlatformError) -> bool {
         .any(|hint| message.contains(hint))
 }
 
-/// Replaces this process with a new run that uses the software renderer.
-fn restart_with_software_renderer() -> ExitCode {
+/// Replaces this process with a new run with `var` set to `value`, or
+/// without it for `None` (the software renderer, the demo mouse, or the real
+/// mouse again).
+fn restart_with(var: &str, value: Option<&str>) -> ExitCode {
     let program = match std::env::current_exe() {
         Ok(program) => program,
         Err(error) => {
@@ -121,11 +133,14 @@ fn restart_with_software_renderer() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let mut command = Command::new(program);
+    command.args(std::env::args_os().skip(1));
+    match value {
+        Some(value) => command.env(var, value),
+        None => command.env_remove(var),
+    };
     // Returns only if starting failed.
-    let error = Command::new(program)
-        .args(std::env::args_os().skip(1))
-        .env(BACKEND_VAR, SOFTWARE_RENDERER)
-        .exec();
+    let error = command.exec();
     eprintln!("konectl-gui: cannot start again: {error}");
     ExitCode::FAILURE
 }

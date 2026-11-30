@@ -156,7 +156,7 @@ fn catalogue(profiles: &[u8]) -> Vec<Group> {
             kind: Kind::Macro,
             functions: Vec::new(),
         },
-        list("Off", vec![("Disabled", "disabled")]),
+        list("Off", vec![("Off", "disabled")]),
     ]
 }
 
@@ -212,6 +212,74 @@ pub fn position(groups: &[Group], action: ButtonAction) -> Option<(usize, Option
         })
 }
 
+/// The sign on the keycap of a key the CLI names by a word.
+fn sign(name: &str) -> Option<&'static str> {
+    match name {
+        "minus" => Some("-"),
+        "equal" => Some("="),
+        "left-bracket" => Some("["),
+        "right-bracket" => Some("]"),
+        "backslash" => Some("\\"),
+        "semicolon" => Some(";"),
+        "apostrophe" => Some("'"),
+        "grave" => Some("`"),
+        "comma" => Some(","),
+        "period" => Some("."),
+        "slash" => Some("/"),
+        _ => None,
+    }
+}
+
+/// A key or modifier name of the CLI as on a keycap: `c` → `C`, `page-up`
+/// → `Page Up`, `kp-plus` → `Keypad Plus`, `right-ctrl` → `Right Ctrl`.
+fn cap_word(name: &str) -> String {
+    let (prefix, rest): (&str, &str) = match name.strip_prefix("kp-") {
+        Some(rest) => ("Keypad ", rest),
+        None => ("", name),
+    };
+    let words: Vec<String> = rest
+        .split('-')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        })
+        .collect();
+    format!("{prefix}{}", words.join(" "))
+}
+
+/// A key (in the CLI's notation, `ctrl+c`) as on a keycap: `Ctrl+C`,
+/// `Shift+Alt+F5`, `'`; and the key's name when the cap shows a sign
+/// (`apostrophe`), else "".
+pub fn key_cap(key: &str) -> (String, String) {
+    let mut name: String = String::new();
+    let parts: Vec<String> = key
+        .split('+')
+        .map(|part| match sign(part) {
+            Some(sign) => {
+                name = part.to_owned();
+                sign.to_owned()
+            }
+            None if part.starts_with("0x") => part.to_owned(),
+            None => cap_word(part),
+        })
+        .collect();
+    (parts.join("+"), name)
+}
+
+/// A button's function as the list shows it: the text, and for a key its
+/// keycap and the key's name (see [`key_cap`]); "" otherwise.
+pub fn shown(action: ButtonAction) -> (String, String, String) {
+    match action {
+        ButtonAction::Key(key) => {
+            let (cap, name) = key_cap(&key.to_string());
+            ("Key".to_owned(), cap, name)
+        }
+        _ => (describe(action), String::new(), String::new()),
+    }
+}
+
 /// The function of a button, for people.
 pub fn describe(action: ButtonAction) -> String {
     let named = catalogue(&[1, 2, 3])
@@ -223,7 +291,10 @@ pub fn describe(action: ButtonAction) -> String {
         return label;
     }
     match action {
-        ButtonAction::Key(key) => format!("Key {key}"),
+        ButtonAction::Key(key) => match key_cap(&key.to_string()) {
+            (cap, name) if name.is_empty() => format!("Key {cap}"),
+            (cap, name) => format!("Key {cap} ({name})"),
+        },
         ButtonAction::EasyAim(dpi) => format!("Easy-Aim: {dpi} DPI while held"),
         ButtonAction::Macro(mode) => match mode {
             MacroMode::OnPress { repeat: 1 } => "Macro".to_owned(),
@@ -307,9 +378,39 @@ mod tests {
     }
 
     #[test]
+    fn keys_are_shown_as_keycaps() {
+        let cap = |key: &str| key_cap(key);
+        assert_eq!(cap("ctrl+c"), ("Ctrl+C".to_owned(), String::new()));
+        assert_eq!(
+            cap("shift+alt+f5"),
+            ("Shift+Alt+F5".to_owned(), String::new())
+        );
+        assert_eq!(cap("apostrophe"), ("'".to_owned(), "apostrophe".to_owned()));
+        assert_eq!(cap("ctrl+slash"), ("Ctrl+/".to_owned(), "slash".to_owned()));
+        assert_eq!(cap("page-up"), ("Page Up".to_owned(), String::new()));
+        assert_eq!(cap("kp-plus"), ("Keypad Plus".to_owned(), String::new()));
+        assert_eq!(cap("right-ctrl"), ("Right Ctrl".to_owned(), String::new()));
+        assert_eq!(cap("0x32"), ("0x32".to_owned(), String::new()));
+        let key: ButtonAction = "key:ctrl+c".parse().expect("key");
+        assert_eq!(
+            shown(key),
+            ("Key".to_owned(), "Ctrl+C".to_owned(), String::new())
+        );
+        assert_eq!(
+            shown("back".parse().expect("back")),
+            ("Back".to_owned(), String::new(), String::new())
+        );
+    }
+
+    #[test]
     fn functions_are_described_for_people() {
         assert_eq!(describe("volume-up".parse().expect("named")), "Volume up");
-        assert_eq!(describe("key:ctrl+c".parse().expect("key")), "Key ctrl+c");
+        assert_eq!(describe("key:ctrl+c".parse().expect("key")), "Key Ctrl+C");
+        assert_eq!(
+            describe("key:apostrophe".parse().expect("key")),
+            "Key ' (apostrophe)"
+        );
+        assert_eq!(describe("disabled".parse().expect("off")), "Off");
         assert_eq!(
             describe(ButtonAction::Macro(MacroMode::OnPress { repeat: 3 })),
             "Macro, played 3 times"

@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use konectl::{Backup, Rgb};
-use slint::{ComponentHandle as _, ModelRc, VecModel};
+use slint::{ComponentHandle as _, Model as _, ModelRc, VecModel};
 
 use super::{SharedModel, lock, send_for_profile};
 use crate::generated::{AppState, AppWindow, ParsedColor};
@@ -60,6 +60,12 @@ pub fn install(ui: &AppWindow, requests: &Requests, model: &SharedModel) {
         });
     });
 
+    install_colours(ui);
+}
+
+/// Colours as text and back, for the colour picker and labels.
+pub fn install_colours(ui: &AppWindow) {
+    let state = ui.global::<AppState>();
     state.on_parse_color(|text| match text.trim().parse::<Rgb>() {
         Ok(rgb) => ParsedColor {
             valid: true,
@@ -67,9 +73,10 @@ pub fn install(ui: &AppWindow, requests: &Requests, model: &SharedModel) {
         },
         Err(_) => ParsedColor::default(),
     });
+    state.on_format_color(|colour| view::rgb(colour).to_string().into());
 }
 
-/// Shows the profiles in use and the selected one.
+/// Shows the profiles in use, the selected one and the one the mouse uses.
 pub fn show(ui: &AppWindow, backup: &Backup) {
     let state = ui.global::<AppState>();
     let profiles = view::profiles(backup);
@@ -79,5 +86,16 @@ pub fn show(ui: &AppWindow, backup: &Backup) {
         .cloned()
         .unwrap_or_default();
     state.set_selected_profile(selected);
-    state.set_profiles(ModelRc::from(Rc::new(VecModel::from(profiles))));
+    state.set_active_profile(i32::from(backup.active_profile));
+    // Chips that did not change stay, with the keyboard focus.
+    let current = state.get_profiles();
+    if current.row_count() == profiles.len() {
+        for (index, profile) in profiles.into_iter().enumerate() {
+            if current.row_data(index).as_ref() != Some(&profile) {
+                current.set_row_data(index, profile);
+            }
+        }
+    } else {
+        state.set_profiles(ModelRc::from(Rc::new(VecModel::from(profiles))));
+    }
 }

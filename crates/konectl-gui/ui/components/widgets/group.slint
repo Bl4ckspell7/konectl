@@ -1,23 +1,28 @@
-// A titled box of settings, as high as its content.
+// Cards of settings and the rows in them.
 import { Palette } from "std-widgets.slint";
 import { Theme } from "../../globals/theme.slint";
 
+// A titled card, as high as its content (or, with `fill`, as high as its
+// place in the layout).
 export component Group inherits Rectangle {
     in property <string> title;
+    in property <bool> fill;
 
     background: Theme.card;
     border-radius: Theme.radius;
     border-width: 1px;
-    border-color: Palette.border;
+    border-color: Theme.card-border;
     // A rectangle in a layout takes all the height it is given; hug the content.
-    max-height: content.preferred-height;
+    max-height: root.fill ? 100000px : content.preferred-height;
 
     content := VerticalLayout {
         padding: Theme.padding;
         spacing: Theme.spacing;
+        alignment: start;
 
-        Text {
+        if root.title != "": Text {
             text: root.title;
+            font-size: Theme.title-size;
             font-weight: 600;
             accessible-role: none;
         }
@@ -26,24 +31,58 @@ export component Group inherits Rectangle {
     }
 }
 
-// A label and a value in a group.
-export component InfoRow {
+// A setting: its label with a helper line under it on the left, the control
+// (or a row of them) on the right. A line separates it from the row above.
+export component SettingRow {
     in property <string> label;
-    in property <string> value;
+    in property <string> helper;
+    // No line above (the first row of a card).
+    in property <bool> first;
 
-    HorizontalLayout {
-        spacing: 12px;
+    VerticalLayout {
+        spacing: 10px;
 
-        Text {
-            text: root.label;
-            width: Theme.label-width;
-            color: Theme.muted;
+        if !root.first: Rectangle {
+            height: 1px;
+            background: Theme.card-border;
         }
 
-        Text {
-            text: root.value;
-            horizontal-stretch: 1;
-            wrap: word-wrap;
+        HorizontalLayout {
+            spacing: 16px;
+            min-height: 36px;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+
+                Text {
+                    text: root.label;
+                    font-size: Theme.label-size;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+
+                if root.helper != "": Text {
+                    text: root.helper;
+                    font-size: Theme.helper-size;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+
+            // Controls keep their own height, centred on the text.
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Theme.spacing;
+
+                    @children
+                }
+            }
         }
     }
 }
@@ -60,10 +99,43 @@ export component Row {
             text: root.label;
             min-width: root.label-width;
             max-width: root.label-width;
-            color: Theme.muted;
+            font-size: Theme.label-size;
             vertical-alignment: center;
         }
 
         @children
     }
+}
+
+// A fact: a small label over its value (the Device page's strip).
+export component Fact {
+    in property <string> label;
+    in property <string> value;
+
+    accessible-role: text;
+    accessible-label: root.label + ": " + root.value;
+
+    VerticalLayout {
+        spacing: 2px;
+
+        Text {
+            text: root.label;
+            font-size: Theme.helper-size;
+            color: Theme.muted;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.value;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+// A small heading over a column or section (12 px, muted).
+export component Caption inherits Text {
+    font-size: Theme.helper-size;
+    color: Theme.muted;
+    wrap: word-wrap;
 }

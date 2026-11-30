@@ -1,18 +1,23 @@
-// Navigation between the pages, and the state of the mouse below it.
-import { Palette, ProgressIndicator } from "std-widgets.slint";
+// Navigation between the pages, and the state of the mouse below it. In a
+// narrow window it becomes a rail of icons.
+import { Palette } from "std-widgets.slint";
+import { Icons } from "../../globals/icons.slint";
 import { Theme } from "../../globals/theme.slint";
+import { KeyFocus } from "focus.slint";
 
 component NavItem inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> selected;
     in property <bool> enabled: true;
+    // Only the icon; the name is still read out.
+    in property <bool> rail;
     callback clicked();
 
     min-height: 36px;
     max-height: 36px;
     border-radius: Theme.radius;
-    background: root.selected ? Palette.selection-background
+    background: root.selected ? Palette.accent-background
         : touch.has-hover && root.enabled ? Palette.control-background : transparent;
     accessible-role: tab;
     accessible-label: root.text;
@@ -31,13 +36,14 @@ component NavItem inherits Rectangle {
         }
     }
 
-    property <brush> ink: root.selected ? Palette.selection-foreground
+    property <brush> ink: root.selected ? Palette.accent-foreground
         : root.enabled ? Palette.foreground : Theme.muted;
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: root.rail ? 0 : 12px;
+        padding-right: root.rail ? 0 : 12px;
         spacing: 10px;
+        alignment: root.rail ? center : stretch;
 
         VerticalLayout {
             alignment: center;
@@ -51,12 +57,67 @@ component NavItem inherits Rectangle {
             }
         }
 
-        Text {
+        if !root.rail: Text {
             text: root.text;
             vertical-alignment: center;
             color: root.ink;
             font-weight: root.selected ? 600 : 400;
             horizontal-stretch: 1;
+            accessible-role: none;
+        }
+    }
+
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        radius: root.border-radius;
+        activated => {
+            root.clicked();
+        }
+    }
+}
+
+// An icon, a label and a value in the footer.
+component Fact {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> value;
+    // The value is from before the mouse stopped answering.
+    in property <bool> stale;
+
+    accessible-role: text;
+    accessible-label: root.label + " " + root.value + (root.stale ? ", last known value" : "");
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: start;
+
+            Image {
+                source: root.icon;
+                width: 16px;
+                height: 16px;
+                colorize: Theme.muted;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: Theme.label-size;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.value;
+            font-size: Theme.label-size;
+            color: root.stale ? Theme.muted : Palette.foreground;
+            horizontal-alignment: right;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+            accessible-role: none;
         }
     }
 }
@@ -67,21 +128,27 @@ export component Sidebar inherits Rectangle {
     in property <[image]> icons;
     in-out property <int> current;
     in property <bool> enabled;
-    // The state of the mouse: a headline, the battery and details.
+    // Icons only, for a narrow window.
+    in property <bool> rail;
+    // The state of the mouse: a headline, battery and signal ("" when there
+    // is none to show).
     in property <string> headline;
     in property <string> battery;
+    // 0–1, or below 0 when unknown (the rail shows only the percentage).
     in property <float> battery-level: -1;
-    in property <string> detail;
+    in property <string> signal;
+    // Battery and signal are from before the mouse stopped answering.
+    in property <bool> stale;
 
     background: Theme.sidebar;
-    min-width: Theme.sidebar-width;
-    max-width: Theme.sidebar-width;
+    min-width: root.rail ? Theme.rail-width : Theme.sidebar-width;
+    max-width: root.rail ? Theme.rail-width : Theme.sidebar-width;
 
     VerticalLayout {
-        padding: 12px;
+        padding: root.rail ? 8px : 12px;
         spacing: 4px;
 
-        Text {
+        if !root.rail: Text {
             text: "konectl";
             font-size: 18px;
             font-weight: 700;
@@ -96,6 +163,7 @@ export component Sidebar inherits Rectangle {
         for page[index] in root.pages: NavItem {
             text: page;
             icon: root.icons[index];
+            rail: root.rail;
             selected: root.enabled && index == root.current;
             enabled: root.enabled;
             clicked => {
@@ -107,29 +175,51 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        Text {
-            text: root.headline;
-            font-weight: 600;
+        if root.rail && root.battery-level >= 0: Text {
+            text: round(root.battery-level * 100) + " %";
+            font-size: Theme.helper-size;
+            color: root.stale ? Theme.muted : Palette.foreground;
+            horizontal-alignment: center;
             wrap: word-wrap;
             vertical-stretch: 0;
+            accessible-label: "Battery " + root.battery;
         }
 
-        if root.battery != "": Text {
-            text: root.battery;
+        if !root.rail: Rectangle {
+            background: Palette.background.transparentize(50%);
+            border-radius: Theme.radius;
             vertical-stretch: 0;
-        }
 
-        if root.battery-level >= 0: ProgressIndicator {
-            progress: root.battery-level;
-            vertical-stretch: 0;
-        }
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
 
-        if root.detail != "": Text {
-            text: root.detail;
-            color: Theme.muted;
-            font-size: 12px;
-            wrap: word-wrap;
-            vertical-stretch: 0;
+                Text {
+                    text: root.headline;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                if root.battery != "": Fact {
+                    icon: Icons.battery;
+                    label: "Battery";
+                    value: root.battery;
+                    stale: root.stale;
+                }
+
+                if root.signal != "": Fact {
+                    icon: Icons.wifi;
+                    label: "Signal";
+                    value: root.signal;
+                    stale: root.stale;
+                }
+
+                if root.stale && root.battery != "": Text {
+                    text: "Last known values";
+                    font-size: Theme.helper-size;
+                    color: Theme.muted;
+                }
+            }
         }
     }
 }

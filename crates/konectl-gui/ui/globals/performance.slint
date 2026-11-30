@@ -24,6 +24,8 @@ export global Performance {
     in-out property <int> lift-off;
     in-out property <bool> angle-snapping;
 
+    // The LED time-out is stored with the sensor settings, but shown on the
+    // Lighting page ("When idle").
     in-out property <bool> led-timeout;
     in-out property <int> led-timeout-minutes;
     out property <[string]> led-timeout-effects: ["Off", "Static", "Breathing", "Heartbeat", "Blinking", "AIMO"];
