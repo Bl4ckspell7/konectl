@@ -19,16 +19,18 @@ import { LedPreview } from "../components/led-preview.slint";
 // konectl does not know, which keeps everything).
 global Uses {
     // Off, Static, Breathing, Heartbeat, Wave, Blinking, AIMO, Battery. For
-    // the battery indication the mouse sets brightness and speed itself.
+    // the battery indication the mouse sets colours, brightness and speed
+    // itself.
     out property <bool> brightness: Lighting.effect != 0 && Lighting.effect != 7;
     out property <bool> speed: Lighting.effect == -1 || Lighting.effect == 2 || Lighting.effect == 3
         || Lighting.effect == 4 || Lighting.effect == 5;
     out property <bool> colours: Lighting.effect == -1 || Lighting.effect == 1 || Lighting.effect == 2
-        || Lighting.effect == 3 || Lighting.effect == 5 || Lighting.effect == 7;
+        || Lighting.effect == 3 || Lighting.effect == 5;
     // Why the colours are not used.
     out property <string> no-colours: Lighting.effect == 0 ? "The lighting is off."
         : Lighting.effect == 4 ? "Wave runs through all colours. Left and Right are kept for the other effects."
         : Lighting.effect == 6 ? "AIMO picks the colours itself. Left and Right are kept for the other effects."
+        : Lighting.effect == 7 ? "The mouse shows its battery level in its own colours. Left and Right are kept for the other effects."
         : "";
 }
 
@@ -90,7 +92,7 @@ component EffectCard {
         }
 
         if Lighting.effect == 7: Caption {
-            text: "For the battery indication the mouse sets brightness and speed itself.";
+            text: "The mouse shows its battery level: it sets colour, brightness and speed itself.";
         }
 
         if Uses.brightness: Row {
