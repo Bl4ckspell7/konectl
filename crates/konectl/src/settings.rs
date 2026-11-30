@@ -671,6 +671,23 @@ impl Lighting {
         Effect::from_code(self.bytes[Self::EFFECT])
     }
 
+    /// Whether `stored`, as read from the mouse, holds this lighting. Some
+    /// values the mouse changes by itself, so they are not compared: with
+    /// AIMO it reports the colours it shows (only the effect is compared),
+    /// and with the battery indication it sets brightness and speed.
+    pub fn matches_stored(&self, stored: &Self) -> bool {
+        match self.effect() {
+            Effect::Aimo => stored.effect() == Effect::Aimo,
+            Effect::Battery => {
+                let mut expected: Self = *self;
+                expected.bytes[Self::BRIGHTNESS] = stored.bytes[Self::BRIGHTNESS];
+                expected.bytes[Self::SPEED] = stored.bytes[Self::SPEED];
+                expected == *stored
+            }
+            _ => self == stored,
+        }
+    }
+
     /// Sets the effect; [`Effect::Other`] is rejected. Like the official
     /// software, the battery effect also sets the brightness to 100 %.
     pub fn set_effect(&mut self, effect: Effect) -> Result<()> {
