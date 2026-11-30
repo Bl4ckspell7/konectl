@@ -33,7 +33,7 @@ and the USB cable. See
 
 ## Desktop app
 
-![The Performance page of konectl-gui](docs/screenshots/performance.png)
+![The Buttons page of konectl-gui](docs/screenshots/buttons.png)
 
 `konectl-gui` does what the command-line tool does, in a window: DPI stages and
 sensor settings, lighting with a live preview, button functions and macros on a
@@ -42,8 +42,8 @@ are written to the mouse right away and can be undone, and the app shows the
 matching `konectl` command for each one. If the mouse cannot be opened, it offers
 to install the udev rule (see [Permissions](#permissions)).
 
-More pages: [Lighting](docs/screenshots/lighting.png),
-[Buttons](docs/screenshots/buttons.png), [Device](docs/screenshots/device.png).
+More pages: [Performance](docs/screenshots/performance.png),
+[Lighting](docs/screenshots/lighting.png), [Device](docs/screenshots/device.png).
 
 ## Layout
 
