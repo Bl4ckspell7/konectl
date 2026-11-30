@@ -76,6 +76,11 @@ error `0d`. Moving the mouse wakes it up.
 | `90 07 …` from the mouse    | a button carried out a function: profile switches, Easy-Shift, or one Swarm carries out; see [buttons](#blocks-24-buttons) |
 | `90 71`, `10 0a`, `10 71`   | *unknown*, see below |
 
+Energy saving, per the vendor's
+[FAQ](https://support.turtlebeach.com/s/article/kone-pro-air-frequently-asked-questions?language=en_US),
+dims the lighting to 30 % while the mouse is used (moved) and brings it back at
+rest; it does nothing when the brightness is below 30 % already.
+
 ### Device info: `90 00 04 00 18 25 51 32`
 
 Swarm always sends the payload `18 25 51 32`; its meaning is *unknown*. Without
@@ -168,6 +173,12 @@ Swarm. `konectl debounce` does the same.
 
 Swarm's slider goes from 50 to 19000 DPI. A disabled stage is stored as `0` and
 shown as 50.
+
+What "AUTO" does is described only by the vendor: the
+[Swarm guide for this mouse](https://support.turtlebeach.com/s/article/kone-pro-air-configuration-through-swarm?language=en_US)
+says the mouse then adjusts the stage's DPI slightly during a movement when it
+judges the value not ideal, and suggests turning it off when the pointer behaves
+inconsistently. konectl only sets the bit; the behaviour was not measured.
 
 #### Block 1: saved lighting
 
