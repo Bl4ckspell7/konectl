@@ -73,8 +73,8 @@ pub enum Plan {
 }
 
 /// With AIMO the mouse reports the colours it shows, not the saved ones, and
-/// with the battery indication it sets brightness and speed itself: those
-/// are no difference.
+/// for the battery indication it sets colours, brightness and speed to the
+/// battery level itself: those are no difference.
 fn lighting_differs(one: &Lighting, other: &Lighting) -> bool {
     if one.effect() == Effect::Aimo && other.effect() == Effect::Aimo {
         one.bytes()[..LIGHTING_COLOURS] != other.bytes()[..LIGHTING_COLOURS]
@@ -85,9 +85,9 @@ fn lighting_differs(one: &Lighting, other: &Lighting) -> bool {
     }
 }
 
-/// Brightness and speed in the lighting bytes (see `Lighting`).
+/// Where brightness, speed and the colours start in the lighting bytes (see
+/// `Lighting`): what the battery indication sets itself.
 const BRIGHTNESS: usize = 3;
-const SPEED: usize = 4;
 
 pub fn plan(current: &Backup, previous: &Backup) -> Plan {
     let numbers = |backup: &Backup| -> Vec<u8> {
@@ -168,11 +168,11 @@ pub fn merge(
             before.lighting.bytes(),
             if aimo { LIGHTING_COLOURS } else { usize::MAX },
         );
-        // The battery indication set brightness and speed itself: what the
-        // mouse has now is not what was chosen, so they go back too.
+        // The battery indication set brightness, speed and the colours
+        // itself: what the mouse has now is not what was chosen, so they go
+        // back too.
         if now.lighting.effect() == Effect::Battery {
-            bytes[BRIGHTNESS] = before.lighting.bytes()[BRIGHTNESS];
-            bytes[SPEED] = before.lighting.bytes()[SPEED];
+            bytes[BRIGHTNESS..].copy_from_slice(&before.lighting.bytes()[BRIGHTNESS..]);
         }
         Lighting::from_bytes(bytes)
     } else {
@@ -339,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn undoing_the_battery_indication_brings_back_brightness_and_speed() {
+    fn undoing_the_battery_indication_brings_back_what_it_changed() {
         let mut before: ProfileSettings = DemoState::new().backup.profiles[0].settings;
         Edit::Effect(Effect::Static)
             .apply(&mut before)
@@ -352,10 +352,13 @@ mod tests {
         Edit::Effect(Effect::Battery)
             .apply(&mut now)
             .expect("effect");
-        // The mouse then set brightness and speed itself.
+        // The mouse then showed the battery level (60 %) itself.
         let mut fresh: ProfileSettings = now;
-        Edit::Brightness(80).apply(&mut fresh).expect("brightness");
-        Edit::Speed(8).apply(&mut fresh).expect("speed");
+        Edit::Brightness(60).apply(&mut fresh).expect("brightness");
+        Edit::Speed(7).apply(&mut fresh).expect("speed");
+        Edit::Left(Rgb::new(0xf9, 0xb9, 0x50))
+            .apply(&mut fresh)
+            .expect("colour");
         assert!(!lighting_differs(&now.lighting, &fresh.lighting));
         let merged: ProfileSettings = merge(&fresh, &now, &before);
         assert_eq!(merged.lighting, before.lighting);
