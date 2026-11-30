@@ -29,7 +29,7 @@ pub fn device(snapshot: &Snapshot) -> DeviceView {
     view
 }
 
-/// Updates battery and signal.
+/// Updates battery and signal ("" when there is none, over the cable).
 pub fn apply_status(view: &mut DeviceView, status: &Status) {
     view.battery = battery(status.power).into();
     view.battery_level = status
@@ -38,7 +38,7 @@ pub fn apply_status(view: &mut DeviceView, status: &Status) {
         .map_or(-1.0, |percent| f32::from(percent) / 100.0);
     view.signal = status
         .signal
-        .map_or_else(|| "–".to_owned(), |percent| format!("{percent} %"))
+        .map_or_else(String::new, |percent| format!("{percent} %"))
         .into();
 }
 
@@ -187,7 +187,7 @@ fn connection(mode: ConnectionMode) -> &'static str {
 
 fn firmware(firmwares: &Firmwares) -> String {
     match firmwares.dongle {
-        Some(dongle) => format!("{}, dongle {dongle}", firmwares.mouse),
+        Some(dongle) => format!("{} · dongle {dongle}", firmwares.mouse),
         None => firmwares.mouse.to_string(),
     }
 }
@@ -210,8 +210,7 @@ fn battery(power: Option<Power>) -> String {
 
 fn profile_summary(backup: &Backup) -> String {
     let count: usize = backup.profiles.len();
-    let noun: &str = if count == 1 { "profile" } else { "profiles" };
-    format!("{count} {noun}, profile {} active", backup.active_profile)
+    format!("{count} · profile {} in use", backup.active_profile)
 }
 
 #[cfg(test)]
@@ -248,11 +247,11 @@ mod tests {
     fn describes_the_mouse() {
         let view: DeviceView = device(&snapshot());
         assert_eq!(view.connection, "Wireless (dongle)");
-        assert_eq!(view.firmware, "4.32, dongle 4.19");
+        assert_eq!(view.firmware, "4.32 · dongle 4.19");
         assert_eq!(view.battery, "87 %");
         assert!((view.battery_level - 0.87).abs() < f32::EPSILON);
         assert_eq!(view.signal, "69 %");
-        assert_eq!(view.profiles, "3 profiles, profile 1 active");
+        assert_eq!(view.profiles, "3 · profile 1 in use");
         assert_eq!(view.energy_saving, "On");
     }
 
@@ -301,7 +300,7 @@ mod tests {
         assert_eq!(view.connection, "USB cable");
         assert_eq!(view.firmware, "4.32");
         assert_eq!(view.battery, "40 %, charging");
-        assert_eq!(view.signal, "–");
+        assert_eq!(view.signal, "");
 
         let mut status: Status = snapshot.status;
         status.power = Some(Power {

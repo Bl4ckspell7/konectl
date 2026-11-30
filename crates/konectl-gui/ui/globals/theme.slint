@@ -9,18 +9,43 @@ export global Theme {
     out property <length> padding: 16px;
     out property <length> radius: 8px;
     out property <length> sidebar-width: 208px;
-    out property <length> label-width: 150px;
+    // The sidebar as a rail of icons, in a narrow window.
+    out property <length> rail-width: 56px;
+    // Below this window width the sidebar becomes a rail.
+    out property <length> rail-below: 900px;
+    out property <length> label-width: 120px;
+
+    // Type: card titles, labels of settings, helper lines under them, and
+    // dialog titles. Text without a size uses the style's default.
+    out property <length> title-size: 14px;
+    out property <length> label-size: 13px;
+    out property <length> helper-size: 12px;
+    out property <length> dialog-title-size: 16px;
+    out property <length> empty-title-size: 20px;
 
     out property <brush> sidebar: Palette.alternate-background;
-    out property <brush> card: Palette.background;
+    // Cards are one step off the page, with a quiet border (the style's
+    // border is strong in light schemes). Popups and dialogs are opaque.
+    out property <brush> card: Palette.control-background;
+    out property <brush> card-border: dark ? Palette.border : Palette.border.transparentize(75%);
+    out property <brush> surface: Palette.background;
     out property <brush> muted: Palette.foreground.transparentize(35%);
+    // The selected profile chip: a light tint of the accent.
+    out property <brush> accent-tint: Palette.accent-background.transparentize(88%);
 
     out property <brush> info-background: dark ? #1c3a5e : #dbeafe;
+    out property <brush> info-border: dark ? #2c5487 : #b5d3f7;
+    out property <brush> info-icon: dark ? #8cc4ff : #0f5bb5;
     out property <brush> warning-background: dark ? #4a3b12 : #fdf0d5;
+    out property <brush> warning-border: dark ? #6e5a1c : #f0d58c;
+    out property <brush> warning-icon: dark ? #ffd36b : #8a5a00;
     out property <brush> error-background: dark ? #4b1c1c : #fbe0e0;
+    out property <brush> error-border: dark ? #73302f : #f2b8b8;
     out property <brush> error-text: dark ? #ff8a8a : #c01c28;
-    // Under popups.
+    out property <brush> success: dark ? #6ccb5f : #0f7b0f;
+    // Under popups, and behind dialogs.
     out property <color> shadow: dark ? #00000080 : #00000040;
+    out property <brush> scrim: dark ? #00000099 : #00000066;
 
     // The mouse drawings.
     out property <brush> mouse-body: dark ? #26282c : #dfe2e6;

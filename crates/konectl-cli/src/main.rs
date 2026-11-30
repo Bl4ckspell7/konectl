@@ -1240,6 +1240,9 @@ fn print_settings(settings: &ProfileSettings, active_profile: u8) {
     if lighting.effect() == Effect::Aimo {
         println!("(with AIMO the mouse reports the colours it shows, not saved ones)");
     }
+    if lighting.effect() == Effect::Battery {
+        println!("(for the battery indication the mouse sets brightness and speed itself)");
+    }
 }
 
 /// Short names of buttons 1–8.

@@ -1,13 +1,30 @@
-// The Performance page: DPI stages, sensor, LED time-out.
-import { CheckBox, ComboBox, Palette, SpinBox, Switch } from "std-widgets.slint";
+// The Performance page: DPI stages and the sensor.
+import {
+    CheckBox,
+    ComboBox,
+    Palette,
+    SpinBox,
+    Switch,
+} from "std-widgets.slint";
 import { AppState } from "../globals/app-state.slint";
 import { Performance, StageView } from "../globals/performance.slint";
 import { Theme } from "../globals/theme.slint";
-import { Group, Row } from "../components/widgets/group.slint";
+import { Caption, Group, SettingRow } from "../components/widgets/group.slint";
+import { KeyFocus } from "../components/widgets/focus.slint";
 
-// The round mark of the active stage; clicking another one activates it.
-component ActiveMark inherits Rectangle {
-    in property <bool> active;
+// The column widths of the stage table.
+global Columns {
+    out property <length> current: 56px;
+    out property <length> stage: 60px;
+    out property <length> cycle: 60px;
+    out property <length> dpi: 150px;
+    out property <length> auto: 84px;
+    out property <length> spacing: 12px;
+}
+
+// The round mark of the current stage; clicking another one makes it current.
+component CurrentMark inherits Rectangle {
+    in property <bool> current;
     in property <bool> enabled;
     in property <int> number;
     callback clicked();
@@ -18,13 +35,14 @@ component ActiveMark inherits Rectangle {
     max-height: 18px;
     border-radius: 9px;
     border-width: 2px;
-    border-color: root.active ? Palette.accent-background : Palette.border;
-    opacity: root.enabled || root.active ? 1 : 0.4;
-    accessible-role: checkbox;
-    accessible-label: "Stage " + root.number + " active";
-    accessible-checked: root.active;
+    border-color: root.current ? Palette.accent-background : Palette.border;
+    opacity: root.enabled || root.current ? 1 : 0.4;
+    accessible-role: radio-button;
+    accessible-label: "Stage " + root.number + " is the current stage";
+    accessible-checked: root.current;
+    accessible-enabled: root.enabled;
     accessible-action-default => {
-        if root.enabled && !root.active {
+        if root.enabled && !root.current {
             root.clicked();
         }
     }
@@ -35,13 +53,23 @@ component ActiveMark inherits Rectangle {
         width: 10px;
         height: 10px;
         border-radius: 5px;
-        background: root.active ? Palette.accent-background : transparent;
+        background: root.current ? Palette.accent-background : transparent;
     }
 
     TouchArea {
-        enabled: root.enabled && !root.active;
+        enabled: root.enabled && !root.current;
         mouse-cursor: self.enabled ? pointer : default;
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled && !root.current;
+        radius: root.border-radius;
+        activated => {
             root.clicked();
         }
     }
@@ -56,7 +84,7 @@ component StageRow {
     // The controls change themselves when used; these put them back to what
     // the mouse has.
     function sync() {
-        enabled-box.checked = root.stage.enabled;
+        cycle-box.checked = root.stage.enabled;
         dpi.value = root.stage.enabled ? root.stage.dpi : 800;
         auto-box.checked = root.stage.auto;
     }
@@ -72,33 +100,49 @@ component StageRow {
     }
 
     HorizontalLayout {
-        spacing: 12px;
+        spacing: Columns.spacing;
 
-        VerticalLayout {
-            alignment: center;
+        HorizontalLayout {
+            min-width: Columns.current;
+            max-width: Columns.current;
+            alignment: start;
+            padding-left: 8px;
 
-            ActiveMark {
-                number: root.number;
-                active: root.stage.active;
-                enabled: root.stage.enabled && root.idle;
-                clicked => {
-                    Performance.set-active-stage(root.number);
+            VerticalLayout {
+                alignment: center;
+
+                CurrentMark {
+                    number: root.number;
+                    current: root.stage.active;
+                    enabled: root.stage.enabled && root.idle;
+                    clicked => {
+                        Performance.set-active-stage(root.number);
+                    }
                 }
             }
         }
 
         Text {
             text: "Stage " + root.number;
-            min-width: 64px;
+            min-width: Columns.stage;
+            max-width: Columns.stage;
             vertical-alignment: center;
+            color: root.stage.enabled ? Palette.foreground : Theme.muted;
+            accessible-role: none;
         }
 
-        enabled-box := CheckBox {
-            text: "On";
-            // The active stage cannot be switched off.
-            enabled: root.idle && !root.stage.active;
-            toggled => {
-                Performance.set-stage-enabled(root.number, self.checked);
+        HorizontalLayout {
+            min-width: Columns.cycle;
+            max-width: Columns.cycle;
+            alignment: start;
+
+            cycle-box := CheckBox {
+                // The current stage is always in the cycle.
+                enabled: root.idle && !root.stage.active;
+                accessible-label: "Stage " + root.number + " in the cycle";
+                toggled => {
+                    Performance.set-stage-enabled(root.number, self.checked);
+                }
             }
         }
 
@@ -107,36 +151,122 @@ component StageRow {
             maximum: 19000;
             step-size: 50;
             enabled: root.idle && root.stage.enabled;
-            min-width: 140px;
-            max-width: 180px;
+            min-width: Columns.dpi;
+            max-width: Columns.dpi;
+            accessible-label: "DPI of stage " + root.number;
             edited(value) => {
                 Performance.set-dpi(root.number, value);
             }
         }
 
-        Text {
-            text: "DPI";
-            color: Theme.muted;
-            vertical-alignment: center;
-        }
+        HorizontalLayout {
+            min-width: Columns.auto;
+            max-width: Columns.auto;
+            alignment: start;
+            padding-left: 12px;
 
-        auto-box := CheckBox {
-            text: "AUTO";
-            enabled: root.idle && root.stage.enabled;
-            toggled => {
-                Performance.set-dpi-auto(root.number, self.checked);
+            auto-box := CheckBox {
+                enabled: root.idle && root.stage.enabled;
+                accessible-label: "Auto-adjust the DPI of stage " + root.number;
+                toggled => {
+                    Performance.set-dpi-auto(root.number, self.checked);
+                }
+            }
+        }
+    }
+}
+
+// The five stages under their column headings.
+component StageTable {
+    in property <bool> idle;
+
+    VerticalLayout {
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: Columns.spacing;
+
+            Caption {
+                text: "Current";
+                min-width: Columns.current;
+                max-width: Columns.current;
+                wrap: no-wrap;
+            }
+
+            Caption {
+                text: "Stage";
+                min-width: Columns.stage;
+                max-width: Columns.stage;
+                wrap: no-wrap;
+            }
+
+            Caption {
+                text: "In cycle";
+                min-width: Columns.cycle;
+                max-width: Columns.cycle;
+                wrap: no-wrap;
+            }
+
+            Caption {
+                text: "DPI";
+                min-width: Columns.dpi;
+                max-width: Columns.dpi;
+                wrap: no-wrap;
+            }
+
+            Caption {
+                text: "Auto-adjust";
+                min-width: Columns.auto;
+                max-width: Columns.auto;
+                wrap: no-wrap;
             }
         }
 
-        Rectangle {
-            horizontal-stretch: 1;
+        for stage[index] in Performance.stages: StageRow {
+            number: index + 1;
+            stage: stage;
+            idle: root.idle;
+            resets: Performance.resets;
+        }
+    }
+}
+
+// What the table means.
+component StageHelp {
+    VerticalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        Text {
+            text: "How stages work";
+            font-size: Theme.label-size;
+            font-weight: 600;
+        }
+
+        Caption {
+            text: "Press the DPI button on the mouse to step through the stages in the cycle. Higher DPI moves the pointer farther.";
+        }
+
+        Caption {
+            text: "The current stage is always in the cycle.";
+        }
+
+        Caption {
+            text: "Auto-adjust: the mouse adjusts the stage's DPI slightly while you move it. Turn it off if the pointer feels inconsistent.";
+        }
+
+        Caption {
+            text: "DPI: 50–19000, in steps of 50.";
         }
     }
 }
 
 export component PerformancePage {
     in property <bool> idle;
-    property <length> label-width: 120px;
+    // The width its cards need side by side; below it the window sets
+    // `stacked` and they go under each other.
+    out property <length> wide-width: 720px;
+    in property <bool> stacked;
 
     VerticalLayout {
         alignment: start;
@@ -145,122 +275,86 @@ export component PerformancePage {
         Group {
             title: "DPI stages";
 
-            for stage[index] in Performance.stages: StageRow {
-                number: index + 1;
-                stage: stage;
-                resets: Performance.resets;
-                idle: root.idle;
+            if !root.stacked: HorizontalLayout {
+                spacing: 24px;
+
+                StageTable {
+                    idle: root.idle;
+                }
+
+                Rectangle {
+                    min-width: 1px;
+                    max-width: 1px;
+                    background: Theme.card-border;
+                }
+
+                StageHelp {
+                    min-width: 180px;
+                    horizontal-stretch: 1;
+                }
             }
 
-            Text {
-                text: "The marked stage is active. The DPI button of the mouse switches through the stages that are on.";
-                wrap: word-wrap;
-                font-size: 12px;
-                color: Theme.muted;
+            if root.stacked: VerticalLayout {
+                spacing: 16px;
+
+                StageTable {
+                    idle: root.idle;
+                }
+
+                StageHelp { }
             }
         }
 
-        HorizontalLayout {
-            spacing: Theme.padding;
+        Group {
+            title: "Sensor";
 
-            Group {
-                title: "Sensor";
-                horizontal-stretch: 1;
+            SettingRow {
+                first: true;
+                label: "Polling rate";
+                helper: "How often the mouse reports its position. Higher feels smoother; lower saves battery.";
 
-                Row {
-                    label: "Polling rate";
-                    label-width: root.label-width;
-
-                    ComboBox {
-                        model: Performance.rates;
-                        current-index <=> Performance.rate;
-                        enabled: root.idle;
-                        max-height: self.min-height;
-                        selected => {
-                            Performance.set-rate(self.current-index);
-                        }
-                    }
-                }
-
-                Row {
-                    label: "Lift-off distance";
-                    label-width: root.label-width;
-
-                    ComboBox {
-                        model: Performance.lift-offs;
-                        current-index <=> Performance.lift-off;
-                        enabled: root.idle;
-                        max-height: self.min-height;
-                        selected => {
-                            Performance.set-lift-off(self.current-index);
-                        }
-                    }
-                }
-
-                Row {
-                    label: "Angle snapping";
-                    label-width: root.label-width;
-
-                    Switch {
-                        checked <=> Performance.angle-snapping;
-                        enabled: root.idle;
-                        toggled => {
-                            Performance.set-angle-snapping(self.checked);
-                        }
+                ComboBox {
+                    model: Performance.rates;
+                    current-index <=> Performance.rate;
+                    enabled: root.idle;
+                    min-width: 180px;
+                    max-height: self.min-height;
+                    accessible-label: "Polling rate";
+                    selected => {
+                        Performance.set-rate(self.current-index);
                     }
                 }
             }
 
-            Group {
-                title: "LED time-out";
-                horizontal-stretch: 1;
+            SettingRow {
+                label: "Lift-off distance";
+                helper: Performance.lift-off == 2
+                    ? "How high you can lift the mouse before the pointer stops following it. Set by the lift-off calibration on the Device page."
+                    : "How high you can lift the mouse before the pointer stops following it.";
 
-                Row {
-                    label: "Time-out";
-                    label-width: root.label-width;
-
-                    Switch {
-                        checked <=> Performance.led-timeout;
-                        enabled: root.idle;
-                        toggled => {
-                            Performance.set-led-timeout(self.checked, Performance.led-timeout-minutes, Performance.led-timeout-effect);
-                        }
+                ComboBox {
+                    model: Performance.lift-offs;
+                    current-index <=> Performance.lift-off;
+                    enabled: root.idle;
+                    min-width: 180px;
+                    max-height: self.min-height;
+                    accessible-label: "Lift-off distance";
+                    selected => {
+                        Performance.set-lift-off(self.current-index);
                     }
                 }
+            }
 
-                Row {
-                    label: "After";
-                    label-width: root.label-width;
+            SettingRow {
+                label: "Angle snapping";
+                helper: "Straightens small wobbles when you draw lines. Most players leave it off.";
 
-                    SpinBox {
-                        minimum: 1;
-                        maximum: 255;
-                        value <=> Performance.led-timeout-minutes;
-                        enabled: root.idle && Performance.led-timeout;
-                        edited(value) => {
-                            Performance.set-led-timeout-minutes(value);
-                        }
-                    }
-
-                    Text {
-                        text: "minutes";
-                        color: Theme.muted;
-                        vertical-alignment: center;
-                    }
-                }
-
-                Row {
-                    label: "Then";
-                    label-width: root.label-width;
-
-                    ComboBox {
-                        model: Performance.led-timeout-effects;
-                        current-index <=> Performance.led-timeout-effect;
-                        enabled: root.idle && Performance.led-timeout;
-                        max-height: self.min-height;
-                        selected => {
-                            Performance.set-led-timeout(true, Performance.led-timeout-minutes, self.current-index);
-                        }
+                Switch {
+                    checked <=> Performance.angle-snapping;
+                    enabled: root.idle;
+                    accessible-label: "Angle snapping";
+                    toggled => {
+                        Performance.set-angle-snapping(self.checked);
                     }
                 }
             }

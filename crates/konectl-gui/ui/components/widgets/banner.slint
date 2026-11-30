@@ -1,47 +1,99 @@
-// A message above the page, with an optional action.
+// A message above the page: an icon for its kind, an optional bold title, the
+// text, and an optional action. Callers leave the action out while it cannot
+// run.
 import { Button, Palette } from "std-widgets.slint";
+import { Icons } from "../../globals/icons.slint";
 import { Theme } from "../../globals/theme.slint";
 
 export enum BannerKind { info, warning, error }
 
 export component Banner inherits Rectangle {
+    in property <string> title;
     in property <string> text;
     in property <BannerKind> kind: BannerKind.info;
     in property <string> action-text;
-    in property <bool> action-enabled: true;
+    in property <image> action-icon;
     in property <bool> closable;
     callback action();
     callback close();
 
-    border-radius: Theme.radius;
+    min-height: 48px;
+    border-radius: 6px;
+    border-width: 1px;
     background: root.kind == BannerKind.error ? Theme.error-background
         : root.kind == BannerKind.warning ? Theme.warning-background : Theme.info-background;
+    border-color: root.kind == BannerKind.error ? Theme.error-border
+        : root.kind == BannerKind.warning ? Theme.warning-border : Theme.info-border;
+    accessible-role: AccessibleRole.text;
+    accessible-label: (root.kind == BannerKind.error ? "Error: "
+        : root.kind == BannerKind.warning ? "Warning: " : "")
+        + (root.title != "" ? root.title + " " : "") + root.text;
 
     HorizontalLayout {
-        padding: 10px;
-        padding-left: 14px;
-        spacing: Theme.spacing;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 12px;
 
-        Text {
-            text: root.text;
-            wrap: word-wrap;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            color: Palette.foreground;
-        }
+        VerticalLayout {
+            alignment: center;
 
-        if root.action-text != "": Button {
-            text: root.action-text;
-            enabled: root.action-enabled;
-            clicked => {
-                root.action();
+            Image {
+                source: root.kind == BannerKind.error ? Icons.error-circle
+                    : root.kind == BannerKind.warning ? Icons.warning : Icons.info;
+                width: 20px;
+                height: 20px;
+                colorize: root.kind == BannerKind.error ? Theme.error-text
+                    : root.kind == BannerKind.warning ? Theme.warning-icon : Theme.info-icon;
+                accessible-role: none;
             }
         }
 
-        if root.closable: Button {
-            text: "Dismiss";
-            clicked => {
-                root.close();
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+
+            if root.title != "": Text {
+                text: root.title;
+                font-weight: 600;
+                wrap: word-wrap;
+                color: Palette.foreground;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.text;
+                wrap: word-wrap;
+                color: Palette.foreground;
+                accessible-role: none;
+            }
+        }
+
+        if root.action-text != "": VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: root.action-text;
+                icon: root.action-icon;
+                colorize-icon: true;
+                clicked => {
+                    root.action();
+                }
+            }
+        }
+
+        if root.closable: VerticalLayout {
+            alignment: center;
+
+            Button {
+                icon: Icons.dismiss;
+                colorize-icon: true;
+                accessible-label: "Dismiss";
+                clicked => {
+                    root.close();
+                }
             }
         }
     }

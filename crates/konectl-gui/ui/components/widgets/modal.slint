@@ -1,0 +1,105 @@
+// A dialog: the window is dimmed and the dialog sits in its middle. It is the
+// content of a PopupWindow that covers the whole window:
+//
+//     popup := PopupWindow {
+//         x: -host.absolute-position.x;
+//         y: -host.absolute-position.y;
+//         width: WindowSize.width;
+//         height: WindowSize.height;
+//         close-policy: no-auto-close;
+//         Modal { title: "…"; cancel => { popup.close(); } … }
+//     }
+//
+// where `host` is the element the popup is declared in. The dialog's safe
+// button takes the focus when it opens (`init => { self.focus(); }`), so
+// Escape reaches the dialog.
+import { Palette } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+
+export component Modal inherits Rectangle {
+    in property <string> title;
+    // Escape and a click beside the dialog cancel it.
+    in property <bool> cancellable: true;
+    in property <length> dialog-width: 460px;
+    callback cancel();
+
+    // Dims the window (a child: the background of a popup's first element
+    // is not drawn).
+    Rectangle {
+        background: Theme.scrim;
+    }
+
+    // Clicks beside the dialog do not reach the window.
+    TouchArea {
+        clicked => {
+            if root.cancellable {
+                root.cancel();
+            }
+        }
+    }
+
+    // Takes no clicks (a click beside the dialog reaches the TouchArea);
+    // Escape comes to it from the focused button.
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.cancellable {
+                root.cancel();
+                return accept;
+            }
+            reject
+        }
+
+        frame := Rectangle {
+            x: (root.width - self.width) / 2;
+            y: max(16px, (root.height - self.height) / 2);
+            width: min(root.dialog-width, root.width - 32px);
+            height: content.preferred-height;
+            background: Theme.surface;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.card-border;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: Theme.shadow;
+            accessible-role: groupbox;
+            accessible-label: root.title;
+
+            // Clicks in the dialog do not cancel it.
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: 24px;
+                spacing: 12px;
+
+                Text {
+                    text: root.title;
+                    font-size: Theme.dialog-title-size;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+
+                @children
+            }
+        }
+    }
+}
+
+// The buttons at the bottom of a dialog: what is in it goes to the right.
+export component DialogButtons {
+    HorizontalLayout {
+        padding-top: 8px;
+        spacing: Theme.spacing;
+        alignment: end;
+
+        @children
+    }
+}
+
+// A helper line in a dialog (12 px, muted).
+export component Note inherits Text {
+    font-size: Theme.helper-size;
+    color: Theme.muted;
+    wrap: word-wrap;
+}

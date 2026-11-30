@@ -107,7 +107,11 @@ impl Worker {
             for profile in &mut backup.profiles {
                 profile.settings.sensor.set_debounce_ms(ms)?;
             }
-            Ok(Done::commands(command_line::debounce(ms)))
+            Ok(Done {
+                commands: command_line::debounce(ms),
+                note: Some(format!("Debounce: {ms} ms (all profiles)")),
+                select: None,
+            })
         });
     }
 
@@ -126,7 +130,7 @@ impl Worker {
             self.change_failed(error, false, now);
             return;
         }
-        self.send(Event::Busy(Some("Calibrating the lift-off distance …")));
+        self.send(Event::Busy(Some("Calibrating the lift-off distance…")));
         log::info!("lift-off calibration: move the mouse for {LIFT_OFF_CALIBRATION_SECONDS} s");
         let result: konectl::Result<()> = self.run_calibration();
         self.send(Event::Calibration(None));
@@ -171,7 +175,7 @@ impl Worker {
             self.change_failed(error, false, now);
             return;
         }
-        self.send(Event::Busy(Some("Resetting the mouse …")));
+        self.send(Event::Busy(Some("Resetting the mouse…")));
         let written: konectl::Result<()> = match self.device.as_mut() {
             Some(device) => device.reset(),
             None => Err(konectl::Error::NotFound),
@@ -235,7 +239,7 @@ impl Worker {
             self.undo.clear();
             self.send(Event::UndoAvailable(false));
         }
-        self.send(Event::Busy(Some("Pairing …")));
+        self.send(Event::Busy(Some("Pairing…")));
         let cancel: Arc<AtomicBool> = Arc::clone(&self.cancel);
         let sink = &mut self.sink;
         let mut last: Option<PairingStep> = None;
@@ -288,7 +292,7 @@ impl Worker {
             self.send(Event::Error(format!("{NO_MOUSE} Nothing was saved.")));
             return;
         };
-        (self.sink)(Event::Busy(Some("Reading the mouse …")));
+        (self.sink)(Event::Busy(Some("Reading the mouse…")));
         let read = device.backup();
         self.send(Event::Busy(None));
         let backup: Backup = match read {
@@ -389,7 +393,7 @@ impl Worker {
             self.change_failed(error, false, now);
             return;
         }
-        self.send(Event::Busy(Some("Restoring …")));
+        self.send(Event::Busy(Some("Restoring…")));
         let written: konectl::Result<()> = match self.device.as_mut() {
             Some(device) => device.restore(backup),
             None => Err(konectl::Error::NotFound),

@@ -1,32 +1,72 @@
 // The pairing dialog: the steps, and while pairing which one the dongle
 // waits for. Used on the Device page and on the "does not answer" screen (a
-// mouse that was never paired with this dongle does not answer). Place it
-// over the area to center in; `open()` shows it.
-import { Button } from "std-widgets.slint";
+// mouse that was never paired with this dongle does not answer). `open()`
+// shows it over the whole window.
+import { Button, Palette, Spinner } from "std-widgets.slint";
 import { DeviceSettings } from "../globals/device.slint";
+import { Icons } from "../globals/icons.slint";
 import { Theme } from "../globals/theme.slint";
-import { DialogFrame, Note } from "widgets/dialog.slint";
+import { WindowSize } from "../globals/window.slint";
+import { DialogButtons, Modal, Note } from "widgets/modal.slint";
+import { MouseUnderside } from "mouse-diagram.slint";
 
-// A step: highlighted while pairing waits for it.
+export enum StepState { plain, current, done }
+
+// A step: its number in a circle (a check when done, filled while pairing
+// waits for it), and what to do.
 component Step {
     in property <int> number;
     in property <string> text;
-    in property <bool> current;
+    in property <StepState> state;
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Step " + root.number + (root.state == StepState.done ? ", done" : root.state == StepState.current ? ", now" : "") + ": " + root.text;
 
     HorizontalLayout {
-        spacing: 8px;
+        spacing: 12px;
 
-        Text {
-            text: root.number + ".";
-            font-weight: root.current ? 600 : 400;
-            min-width: 16px;
+        VerticalLayout {
+            alignment: start;
+
+            Rectangle {
+                min-width: 24px;
+                max-width: 24px;
+                min-height: 24px;
+                max-height: 24px;
+                border-radius: 12px;
+                border-width: root.state == StepState.plain ? 1px : 0;
+                border-color: Theme.muted;
+                background: root.state == StepState.current ? Palette.accent-background
+                    : root.state == StepState.done ? Theme.success.transparentize(80%) : transparent;
+
+                if root.state != StepState.done: Text {
+                    text: root.number;
+                    font-size: Theme.label-size;
+                    font-weight: 600;
+                    color: root.state == StepState.current ? Palette.accent-foreground : Theme.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+
+                if root.state == StepState.done: Image {
+                    source: Icons.checkmark;
+                    width: 16px;
+                    height: 16px;
+                    colorize: Theme.success;
+                    accessible-role: none;
+                }
+            }
         }
 
         Text {
             text: root.text;
-            font-weight: root.current ? 600 : 400;
+            font-weight: root.state == StepState.current ? 600 : 400;
+            color: root.state == StepState.done ? Theme.muted : Palette.foreground;
             wrap: word-wrap;
+            vertical-alignment: center;
             horizontal-stretch: 1;
+            accessible-role: none;
         }
     }
 }
@@ -34,11 +74,14 @@ component Step {
 export component PairingDialog {
     // Pairing can start: connected through the dongle, nothing else running.
     in property <bool> available;
-    property <length> dialog-width: 420px;
     property <bool> started;
     // The worker ends every pairing request with this, also when it failed
     // before the first step.
     property <int> ended: DeviceSettings.pairing-ended;
+    // The dongle is unplugged or plugged in again: step 3 is under way; the
+    // mouse is asked to answer: all steps are done.
+    property <bool> replugging: DeviceSettings.pairing && DeviceSettings.pairing-step <= 1;
+    property <bool> connecting: DeviceSettings.pairing && DeviceSettings.pairing-step == 2;
 
     public function open() {
         popup.show();
@@ -52,49 +95,91 @@ export component PairingDialog {
     }
 
     popup := PopupWindow {
-        x: (root.width - root.dialog-width) / 2;
-        y: 24px;
-        width: root.dialog-width;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: WindowSize.width;
+        height: WindowSize.height;
         close-policy: no-auto-close;
 
-        DialogFrame {
+        Modal {
             title: "Pair the mouse with the dongle";
+            dialog-width: 480px;
+            // Once started, only Cancel stops it (no stray click beside it).
+            cancellable: !root.started;
+            cancel => {
+                if root.started {
+                    DeviceSettings.cancel-pairing();
+                } else {
+                    popup.close();
+                }
+            }
 
             Text {
-                text: DeviceSettings.pairing ? "The dongle is waiting for the mouse. Now:" : "After Start, the dongle waits for the mouse. Then:";
+                text: root.started ? "The dongle is waiting for the mouse. Do these steps now:" : "After Start, the dongle waits for the mouse. Then:";
                 wrap: word-wrap;
             }
 
             Step {
                 number: 1;
                 text: "Unplug the USB cable from the mouse and switch the mouse on.";
+                state: root.connecting ? StepState.done : StepState.plain;
             }
 
-            Step {
-                number: 2;
-                text: "Hold the profile button (button 8, underneath) for 3 seconds.";
+            HorizontalLayout {
+                spacing: 16px;
+
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 1;
+
+                    Step {
+                        number: 2;
+                        text: "Hold the profile button underneath (button 8) for 3 seconds.";
+                        state: root.connecting ? StepState.done : StepState.plain;
+                    }
+                }
+
+                MouseUnderside {
+                    ring: true;
+                    interactive: false;
+                }
             }
 
             Step {
                 number: 3;
                 text: "When the lighting effect has finished, unplug the dongle and plug it in again.";
-                current: DeviceSettings.pairing && DeviceSettings.pairing-step <= 1;
+                state: root.connecting ? StepState.done : root.replugging ? StepState.current : StepState.plain;
             }
 
-            // Always there: a popup keeps the height it opened with.
-            Note {
-                text: !DeviceSettings.pairing ? (root.started ? "Starting …" : "Not started yet.")
-                    : DeviceSettings.pairing-step == 0 ? "Waiting for the dongle to be unplugged …"
-                    : DeviceSettings.pairing-step == 1 ? "Waiting for the dongle to be plugged in again …"
-                    : "Waiting for the mouse to answer …";
+            // What the dongle waits for.
+            if root.started: HorizontalLayout {
+                spacing: 8px;
+
+                Spinner {
+                    indeterminate: true;
+                    min-width: 16px;
+                    max-width: 16px;
+                    min-height: 16px;
+                    max-height: 16px;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: !DeviceSettings.pairing ? "Starting…"
+                        : DeviceSettings.pairing-step == 0 ? "Waiting for the dongle to be unplugged…"
+                        : DeviceSettings.pairing-step == 1 ? "Waiting for the dongle to be plugged in again…"
+                        : "Waiting for the mouse to answer…";
+                    vertical-alignment: center;
+                    font-size: Theme.label-size;
+                }
             }
 
-            HorizontalLayout {
-                alignment: end;
-                spacing: Theme.spacing;
-
-                Button {
+            DialogButtons {
+                cancel-button := Button {
                     text: "Cancel";
+                    init => {
+                        self.focus();
+                    }
                     clicked => {
                         if root.started {
                             DeviceSettings.cancel-pairing();
@@ -104,11 +189,13 @@ export component PairingDialog {
                     }
                 }
 
-                Button {
+                if !root.started: Button {
                     text: "Start";
                     primary: true;
-                    enabled: root.available && !root.started;
+                    enabled: root.available;
                     clicked => {
+                        // Start goes away: the focus stays in the dialog.
+                        cancel-button.focus();
                         root.started = true;
                         DeviceSettings.pair();
                     }

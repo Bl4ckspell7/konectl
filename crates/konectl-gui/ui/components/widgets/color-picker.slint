@@ -1,25 +1,61 @@
 // A colour swatch that opens a picker: preset colours, hue and saturation, or
-// a colour typed as rrggbb. `picked` comes once, when the choice is made.
+// a colour typed as #rrggbb. `picked` comes once, when the choice is made.
 import { Button, LineEdit, Palette } from "std-widgets.slint";
 import { AppState } from "../../globals/app-state.slint";
+import { Icons } from "../../globals/icons.slint";
 import { Theme } from "../../globals/theme.slint";
+import { KeyFocus } from "focus.slint";
 
 component Swatch inherits Rectangle {
     in property <color> swatch;
+    // The colour that is set now.
+    in property <bool> current;
     callback clicked();
 
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 28px;
+    max-height: 28px;
     border-radius: 4px;
     background: root.swatch;
     border-width: 1px;
     border-color: Palette.border;
+    accessible-role: button;
+    accessible-label: AppState.format-color(root.swatch) + (root.current ? ", current" : "");
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    if root.current: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.height + 8px;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: Palette.accent-background;
+    }
+
+    if root.current: Image {
+        source: Icons.checkmark;
+        width: 16px;
+        height: 16px;
+        colorize: root.swatch.to-oklch().lightness > 0.75 ? #000000 : #ffffff;
+        accessible-role: none;
+    }
 
     TouchArea {
         mouse-cursor: pointer;
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        radius: root.border-radius;
+        activated => {
             root.clicked();
         }
     }
@@ -70,10 +106,14 @@ component GradientBar inherits Rectangle {
 export component ColorButton {
     in property <color> color;
     in property <bool> has-color: true;
-    // Offers "No colour" (profile colours can be unset).
+    // Offers "No colour" (profile colours can be unset), and what that means.
     in property <bool> allow-none;
+    in property <string> none-text: "No colour";
     in property <bool> enabled: true;
+    // What the colour is for: read out, and the picker's heading.
     in property <string> label;
+    // A line under the heading ("" for none).
+    in property <string> helper;
     // Where the picker opens, from the button's left edge (to keep it inside
     // the window when the button is at the right).
     in property <length> popup-x: 0;
@@ -83,22 +123,32 @@ export component ColorButton {
     callback picked(color);
     callback cleared();
 
+    out property <length> popup-width: 304px;
     property <float> hue;
     property <float> saturation;
     property <[color]> presets: [
-        #ff0000, #ff6a00, #ffd000, #80ff00, #00ff40, #00ffc0, #00c0ff, #0050ff,
-        #4000ff, #a000ff, #ff00d0, #ff0060, #ffffff, #ffb070, #a0d0ff, #bf0bdc,
+        #ff0000,
+        #ff6a00,
+        #ffd000,
+        #80ff00,
+        #00ff40,
+        #00ffc0,
+        #00c0ff,
+        #0050ff,
+        #4000ff,
+        #a000ff,
+        #ff00d0,
+        #ff0060,
+        #ffffff,
+        #ffb070,
+        #a0d0ff,
+        #bf0bdc,
     ];
 
     min-width: 56px;
     max-width: 56px;
     min-height: 30px;
     max-height: 30px;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => {
-        root.open();
-    }
 
     public function open() {
         root.hue = root.color.to-hsv().hue / 360;
@@ -117,13 +167,20 @@ export component ColorButton {
         }
     }
 
-    Rectangle {
-        visible: !root.swatch-hidden;
+    if !root.swatch-hidden: Rectangle {
         border-radius: 6px;
         border-width: 1px;
         border-color: Palette.border;
         background: Palette.control-background;
         opacity: root.enabled ? 1 : 0.5;
+        accessible-role: button;
+        accessible-label: root.label + ", " + (root.has-color ? AppState.format-color(root.color) : root.none-text);
+        accessible-enabled: root.enabled;
+        accessible-action-default => {
+            if root.enabled {
+                root.open();
+            }
+        }
 
         Rectangle {
             x: 4px;
@@ -151,19 +208,29 @@ export component ColorButton {
                 root.open();
             }
         }
+
+        KeyFocus {
+            width: 100%;
+            height: 100%;
+            enabled: root.enabled;
+            radius: 6px;
+            activated => {
+                root.open();
+            }
+        }
     }
 
     popup := PopupWindow {
         x: root.popup-x;
         y: root.height + 4px;
-        width: 256px;
+        width: root.popup-width;
         close-policy: close-on-click-outside;
 
         Rectangle {
-            background: Palette.background;
+            background: Theme.surface;
             border-radius: Theme.radius;
             border-width: 1px;
-            border-color: Palette.border;
+            border-color: Theme.card-border;
             drop-shadow-blur: 10px;
             drop-shadow-color: Theme.shadow;
 
@@ -171,26 +238,75 @@ export component ColorButton {
                 padding: 12px;
                 spacing: 8px;
 
-                for row in [0, 1]: HorizontalLayout {
-                    spacing: 6px;
+                // Heading with the colour that is set now.
+                HorizontalLayout {
+                    spacing: 8px;
 
-                    for index in 8: Swatch {
-                        swatch: root.presets[row * 8 + index];
-                        clicked => {
-                            root.pick(self.swatch);
+                    Rectangle {
+                        min-width: 20px;
+                        max-width: 20px;
+                        min-height: 20px;
+                        max-height: 20px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: Palette.border;
+                        background: root.has-color ? root.color : transparent;
+                    }
+
+                    Text {
+                        text: root.label;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: root.has-color ? AppState.format-color(root.color) : "none";
+                        font-family: "monospace";
+                        font-size: Theme.helper-size;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.helper != "": Text {
+                    text: root.helper;
+                    font-size: Theme.helper-size;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+
+                VerticalLayout {
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    padding-left: 4px;
+                    spacing: 8px;
+
+                    for row in [0, 1]: HorizontalLayout {
+                        spacing: 8px;
+
+                        for index in 8: Swatch {
+                            swatch: root.presets[row * 8 + index];
+                            current: root.has-color && root.color == root.presets[row * 8 + index];
+                            clicked => {
+                                root.pick(self.swatch);
+                            }
                         }
                     }
                 }
 
                 Text {
                     text: "Hue";
-                    font-size: 12px;
+                    font-size: Theme.helper-size;
                     color: Theme.muted;
                 }
 
                 GradientBar {
                     track: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
                     value <=> root.hue;
+                    accessible-role: slider;
+                    accessible-label: "Hue";
                     released => {
                         root.pick(hsv(root.hue * 360, root.saturation, 1));
                     }
@@ -198,13 +314,15 @@ export component ColorButton {
 
                 Text {
                     text: "Saturation";
-                    font-size: 12px;
+                    font-size: Theme.helper-size;
                     color: Theme.muted;
                 }
 
                 GradientBar {
                     track: @linear-gradient(90deg, #ffffff 0%, hsv(root.hue * 360, 1, 1) 100%);
                     value <=> root.saturation;
+                    accessible-role: slider;
+                    accessible-label: "Saturation";
                     released => {
                         root.pick(hsv(root.hue * 360, root.saturation, 1));
                     }
@@ -214,14 +332,16 @@ export component ColorButton {
                     spacing: 6px;
 
                     hex := LineEdit {
-                        placeholder-text: "rrggbb";
+                        placeholder-text: "#3584e4";
+                        accessible-label: "Colour as #rrggbb";
                         accepted(text) => {
                             root.pick-text(text);
                         }
                     }
 
                     Button {
-                        text: "Set";
+                        text: "Apply";
+                        enabled: AppState.parse-color(hex.text).valid;
                         clicked => {
                             root.pick-text(hex.text);
                         }
@@ -229,7 +349,7 @@ export component ColorButton {
                 }
 
                 if root.allow-none: Button {
-                    text: "No colour";
+                    text: root.none-text;
                     clicked => {
                         popup.close();
                         root.cleared();

@@ -9,18 +9,21 @@ use crate::generated::{AppState, AppWindow, MouseState, Performance};
 use crate::view;
 use crate::worker::{Change, Event, Request, Requests, Sink, Snapshot};
 
-/// Wires the global callbacks to the worker.
+/// Wires the global callbacks to the worker. `try_demo` is called when the
+/// user asks for the demo mouse (the app then starts again on it).
 pub fn install(
     ui: &AppWindow,
     requests: &Requests,
     model: &SharedModel,
     demo: bool,
     backups_folder: Option<String>,
+    try_demo: impl Fn() + 'static,
 ) {
     let state = ui.global::<AppState>();
     state.set_demo(demo);
     state.set_in_flatpak(access::in_flatpak());
     state.set_manual_commands(access::manual_commands().into());
+    state.on_try_demo(try_demo);
 
     let sender: Requests = requests.clone();
     state.on_reload(move || sender.send(Request::Reload));
@@ -67,9 +70,11 @@ pub fn apply(ui: &AppWindow, model: &mut Model, event: Event) {
             forget(ui, model);
         }
         Event::Asleep => {
-            // The pages keep showing what was read before.
+            // The pages keep showing what was read before; the note on the
+            // last change gives way to waiting for the mouse.
             state.set_state(MouseState::Asleep);
             state.set_problem("".into());
+            state.set_message("".into());
         }
         Event::Connected(snapshot) => {
             state.set_state(MouseState::Connected);
@@ -86,10 +91,22 @@ pub fn apply(ui: &AppWindow, model: &mut Model, event: Event) {
             } = *change;
             if !commands.lines.is_empty() || !commands.complete {
                 let mut lines: Vec<String> = commands.lines;
+                // The bar shows the last command and how many there are.
+                let count: usize = lines.len();
+                let last: String = lines.last().cloned().unwrap_or_default();
                 if !commands.complete {
                     lines.push("# part of this change has no konectl command".to_owned());
                 }
                 state.set_commands(lines.join("\n").into());
+                state.set_command_last(
+                    if last.is_empty() {
+                        "# no konectl command".to_owned()
+                    } else {
+                        last
+                    }
+                    .into(),
+                );
+                state.set_command_count(i32::try_from(count.max(1)).unwrap_or(i32::MAX));
             }
             state.set_message(note.unwrap_or_default().into());
             show(ui, model, snapshot, select);
@@ -109,7 +126,11 @@ pub fn apply(ui: &AppWindow, model: &mut Model, event: Event) {
             state.set_busy(what.is_some());
             state.set_busy_text(what.unwrap_or_default().into());
         }
-        Event::Error(message) => state.set_error(message.into()),
+        Event::Error(message) => {
+            // A failure is no done change: no success note beside it.
+            state.set_message("".into());
+            state.set_error(message.into());
+        }
         Event::Message(message) => state.set_message(message.into()),
         Event::ChangedElsewhere => state.set_changed_elsewhere(true),
         Event::Calibration(left) => super::device::show_calibration(ui, left),
@@ -123,6 +144,8 @@ fn forget(ui: &AppWindow, model: &mut Model) {
     state.set_has_snapshot(false);
     state.set_changed_elsewhere(false);
     state.set_commands("".into());
+    state.set_command_last("".into());
+    state.set_command_count(0);
     state.set_message("".into());
     model.snapshot = None;
     model.button_shown = None;

@@ -1,17 +1,266 @@
-// The Device page: what the mouse is and how it is connected, settings for
-// the whole mouse, lift-off calibration, pairing, backups and factory reset.
-import { Button, Palette, SpinBox, Switch } from "std-widgets.slint";
+// The Device page: a strip with what the mouse is and how it is connected,
+// the settings for the whole mouse, and maintenance (pairing, backups, the
+// settings from before konectl, factory reset).
+import {
+    Button,
+    Palette,
+    ProgressIndicator,
+    SpinBox,
+    Switch,
+} from "std-widgets.slint";
 import { AppState, MouseState } from "../globals/app-state.slint";
 import { DeviceSettings } from "../globals/device.slint";
 import { Theme } from "../globals/theme.slint";
-import { Group, InfoRow, Row } from "../components/widgets/group.slint";
-import { DialogFrame, Note } from "../components/widgets/dialog.slint";
+import { WindowSize } from "../globals/window.slint";
+import {
+    Caption,
+    Fact,
+    Group,
+    SettingRow,
+} from "../components/widgets/group.slint";
+import { DialogButtons, Modal, Note } from "../components/widgets/modal.slint";
 import { PairingDialog } from "../components/pairing-dialog.slint";
+
+component Facts {
+    in property <bool> stacked;
+
+    Group {
+        if !root.stacked: HorizontalLayout {
+            spacing: 24px;
+
+            Fact {
+                label: "Connection";
+                value: AppState.device.connection;
+                horizontal-stretch: 1;
+            }
+
+            Fact {
+                label: "Battery";
+                value: AppState.device.battery;
+                horizontal-stretch: 1;
+            }
+
+            Fact {
+                label: "Signal";
+                value: AppState.device.signal != "" ? AppState.device.signal : "–";
+                horizontal-stretch: 1;
+            }
+
+            Fact {
+                label: "Firmware";
+                value: AppState.device.firmware;
+                horizontal-stretch: 1;
+            }
+
+            Fact {
+                label: "Profiles";
+                value: AppState.device.profiles;
+                horizontal-stretch: 1;
+            }
+        }
+
+        if root.stacked: VerticalLayout {
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 24px;
+
+                Fact {
+                    label: "Connection";
+                    value: AppState.device.connection;
+                    horizontal-stretch: 1;
+                }
+
+                Fact {
+                    label: "Battery";
+                    value: AppState.device.battery;
+                    horizontal-stretch: 1;
+                }
+
+                Fact {
+                    label: "Signal";
+                    value: AppState.device.signal != "" ? AppState.device.signal : "–";
+                    horizontal-stretch: 1;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 24px;
+
+                Fact {
+                    label: "Firmware";
+                    value: AppState.device.firmware;
+                    horizontal-stretch: 1;
+                }
+
+                Fact {
+                    label: "Profiles";
+                    value: AppState.device.profiles;
+                    horizontal-stretch: 2;
+                }
+            }
+        }
+    }
+}
+
+component SettingsCard {
+    in property <bool> idle;
+    callback calibrate();
+
+    Group {
+        title: "Settings";
+
+        SettingRow {
+            first: true;
+            label: "Energy saving";
+            helper: "Dims the lighting to 30 % while you move the mouse, to save battery.";
+
+            Switch {
+                checked <=> DeviceSettings.energy-saving;
+                enabled: root.idle && DeviceSettings.energy-saving-known;
+                accessible-label: "Energy saving";
+                toggled => {
+                    DeviceSettings.set-energy-saving(self.checked);
+                }
+            }
+        }
+
+        SettingRow {
+            label: "Debounce";
+            helper: "Shortest time between two clicks. Raise it if one click sometimes counts twice.";
+
+            SpinBox {
+                minimum: 0;
+                maximum: 10;
+                value <=> DeviceSettings.debounce;
+                enabled: root.idle;
+                min-width: 100px;
+                max-width: 120px;
+                accessible-label: "Debounce in milliseconds";
+                edited(value) => {
+                    DeviceSettings.set-debounce(value);
+                }
+            }
+
+            Text {
+                text: "ms";
+                color: Theme.muted;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+
+        SettingRow {
+            label: "Lift-off calibration";
+            helper: "Measures your surface so tracking stops at the right height. All profiles use it.";
+
+            Button {
+                text: "Calibrate…";
+                enabled: root.idle;
+                clicked => {
+                    root.calibrate();
+                }
+            }
+        }
+    }
+}
+
+component MaintenanceCard {
+    in property <bool> idle;
+    in property <bool> can-pair;
+    callback pair();
+    callback restore-original();
+    callback reset();
+
+    Group {
+        title: "Maintenance";
+
+        SettingRow {
+            first: true;
+            label: "Pair with a dongle";
+            helper: DeviceSettings.wireless || AppState.state == MouseState.asleep
+                ? "Needed after replacing the mouse or the dongle."
+                : "Works through the dongle: unplug the USB cable from the mouse first.";
+
+            Button {
+                text: "Pair…";
+                enabled: root.can-pair;
+                clicked => {
+                    root.pair();
+                }
+            }
+        }
+
+        SettingRow {
+            label: "Backup";
+            helper: "Profiles with their settings, lighting and buttons, as a file.";
+
+            Button {
+                text: "Save…";
+                enabled: root.idle;
+                clicked => {
+                    DeviceSettings.save-backup();
+                }
+            }
+
+            Button {
+                text: "Restore…";
+                enabled: root.idle;
+                clicked => {
+                    DeviceSettings.restore-backup();
+                }
+            }
+        }
+
+        SettingRow {
+            label: "Settings from before konectl";
+            helper: "Saved before konectl's first change.";
+
+            Button {
+                text: "Restore…";
+                enabled: root.idle && DeviceSettings.backups-folder != "";
+                clicked => {
+                    root.restore-original();
+                }
+            }
+        }
+
+        SettingRow {
+            label: "Factory reset";
+            helper: "Every profile back to factory settings.";
+
+            Button {
+                text: "Reset…";
+                enabled: root.idle;
+                clicked => {
+                    root.reset();
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding-top: 4px;
+            spacing: 4px;
+
+            Caption {
+                text: "Not in a backup: energy saving, the lift-off calibration and macro keys.";
+            }
+
+            Caption {
+                text: DeviceSettings.backups-folder != ""
+                    ? "Before every change, konectl saves the settings in " + DeviceSettings.backups-folder + " (previous.txt; original.txt before its first change)."
+                    : "Demo mode keeps no safety backups.";
+            }
+        }
+    }
+}
 
 export component DevicePage {
     in property <bool> idle;
-    property <length> label-width: 120px;
-    property <length> dialog-width: 420px;
+    // The width its cards need side by side; below it the window sets
+    // `stacked` and they go under each other.
+    out property <length> wide-width: 700px;
+    in property <bool> stacked;
     property <bool> calibration-started;
     // Pairing needs only the dongle, so it works while the mouse sleeps too.
     property <bool> can-pair: !AppState.busy && (AppState.state == MouseState.asleep
@@ -27,254 +276,140 @@ export component DevicePage {
         }
     }
 
-    HorizontalLayout {
-        spacing: Theme.padding;
+    VerticalLayout {
         alignment: start;
+        spacing: Theme.padding;
 
-        VerticalLayout {
-            alignment: start;
+        Facts {
+            stacked: root.stacked;
+        }
+
+        if !root.stacked: HorizontalLayout {
             spacing: Theme.padding;
-            horizontal-stretch: 1;
-            min-width: 360px;
 
-            Group {
-                title: "Device";
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
 
-                InfoRow {
-                    label: "Connection";
-                    value: AppState.device.connection;
-                }
-
-                InfoRow {
-                    label: "Firmware";
-                    value: AppState.device.firmware;
-                }
-
-                InfoRow {
-                    label: "Battery";
-                    value: AppState.device.battery;
-                }
-
-                InfoRow {
-                    label: "Signal";
-                    value: AppState.device.signal;
-                }
-
-                InfoRow {
-                    label: "Profiles";
-                    value: AppState.device.profiles;
+                SettingsCard {
+                    idle: root.idle;
+                    calibrate => {
+                        calibration.show();
+                    }
                 }
             }
 
-            Group {
-                title: "All profiles";
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
 
-                Row {
-                    label: "Energy saving";
-                    label-width: root.label-width;
-
-                    Switch {
-                        checked <=> DeviceSettings.energy-saving;
-                        enabled: root.idle && DeviceSettings.energy-saving-known;
-                        toggled => {
-                            DeviceSettings.set-energy-saving(self.checked);
-                        }
+                MaintenanceCard {
+                    idle: root.idle;
+                    can-pair: root.can-pair;
+                    pair => {
+                        pairing.open();
                     }
-                }
-
-                Row {
-                    label: "Debounce";
-                    label-width: root.label-width;
-
-                    SpinBox {
-                        minimum: 0;
-                        maximum: 10;
-                        value <=> DeviceSettings.debounce;
-                        enabled: root.idle;
-                        min-width: 110px;
-                        max-width: 140px;
-                        edited(value) => {
-                            DeviceSettings.set-debounce(value);
-                        }
+                    restore-original => {
+                        original.show();
                     }
-
-                    Text {
-                        text: "ms";
-                        color: Theme.muted;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
+                    reset => {
+                        reset.show();
                     }
-                }
-
-                Note {
-                    text: "How long a click must settle before the next one counts. Energy saving and the debounce time apply to every profile.";
-                }
-
-                Row {
-                    label: "Lift-off";
-                    label-width: root.label-width;
-
-                    Button {
-                        text: "Calibrate …";
-                        enabled: root.idle;
-                        clicked => {
-                            calibration.show();
-                        }
-                    }
-
-                    Rectangle {
-                        horizontal-stretch: 1;
-                    }
-                }
-
-                Note {
-                    text: "Measures the lift-off distance on your surface and uses it in every profile.";
                 }
             }
         }
 
-        VerticalLayout {
-            alignment: start;
+        if root.stacked: VerticalLayout {
             spacing: Theme.padding;
-            horizontal-stretch: 1;
-            min-width: 360px;
 
-            Group {
-                title: "Pairing";
-
-                Note {
-                    text: DeviceSettings.wireless
-                        ? "Connects the mouse to this dongle, e.g. after replacing the dongle or the mouse."
-                        : "Pairing works through the dongle: unplug the USB cable from the mouse first.";
-                }
-
-                HorizontalLayout {
-                    alignment: start;
-
-                    Button {
-                        text: "Pair …";
-                        enabled: root.can-pair;
-                        clicked => {
-                            pairing.open();
-                        }
-                    }
+            SettingsCard {
+                idle: root.idle;
+                calibrate => {
+                    calibration.show();
                 }
             }
 
-            Group {
-                title: "Backups";
-
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: Theme.spacing;
-
-                    Button {
-                        text: "Save to file …";
-                        enabled: root.idle;
-                        clicked => {
-                            DeviceSettings.save-backup();
-                        }
-                    }
-
-                    Button {
-                        text: "Restore from file …";
-                        enabled: root.idle;
-                        clicked => {
-                            DeviceSettings.restore-backup();
-                        }
-                    }
+            MaintenanceCard {
+                idle: root.idle;
+                can-pair: root.can-pair;
+                pair => {
+                    pairing.open();
                 }
-
-                Note {
-                    text: "A backup has the profiles with their settings, lighting and buttons. Energy saving, the lift-off calibration and macro keys are not in it.";
+                restore-original => {
+                    original.show();
                 }
-
-                HorizontalLayout {
-                    alignment: start;
-
-                    Button {
-                        text: "Restore original settings …";
-                        enabled: root.idle && DeviceSettings.backups-folder != "";
-                        clicked => {
-                            original.show();
-                        }
-                    }
-                }
-
-                Note {
-                    text: DeviceSettings.backups-folder != ""
-                        ? "Before every change, konectl saves the settings in " + DeviceSettings.backups-folder + " (previous.txt; original.txt before its first change)."
-                        : "Demo mode keeps no safety backups.";
-                }
-            }
-
-            Group {
-                title: "Factory reset";
-
-                Note {
-                    text: "Gives every profile the factory settings, lighting, buttons and colour.";
-                }
-
-                HorizontalLayout {
-                    alignment: start;
-
-                    Button {
-                        text: "Reset …";
-                        enabled: root.idle;
-                        clicked => {
-                            reset.show();
-                        }
-                    }
+                reset => {
+                    reset.show();
                 }
             }
         }
     }
 
     pairing := PairingDialog {
+        width: 0;
+        height: 0;
         available: root.can-pair;
     }
 
     calibration := PopupWindow {
-        x: (root.width - root.dialog-width) / 2;
-        y: 24px;
-        width: root.dialog-width;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: WindowSize.width;
+        height: WindowSize.height;
         close-policy: no-auto-close;
 
-        DialogFrame {
+        Modal {
             title: "Lift-off calibration";
+            cancellable: !root.calibration-started;
+            cancel => {
+                calibration.close();
+            }
 
             Text {
                 text: DeviceSettings.calibrating
-                    ? "Keep moving the mouse on the surface …"
-                    : "Put the mouse on the surface you use. After Start, move it continuously for 12 seconds. Every profile then uses the measured distance.";
+                    ? "Keep moving the mouse around over the area you use."
+                    : "Put the mouse on the surface you use. After Start, keep moving it around over the area you use. It takes " + DeviceSettings.calibration-seconds + " seconds; every profile then uses the measured distance.";
                 wrap: word-wrap;
             }
 
-            // Always there: a popup keeps the height it opened with.
-            Text {
-                text: (DeviceSettings.calibrating ? DeviceSettings.calibration-left : 12) + " s";
-                font-size: 28px;
-                font-weight: 600;
-                color: DeviceSettings.calibrating ? Palette.foreground : Theme.muted;
-                horizontal-alignment: center;
+            if root.calibration-started: VerticalLayout {
+                spacing: 6px;
+
+                // The worker counts whole seconds: the bar heads for the end
+                // of the current one and moves there evenly.
+                ProgressIndicator {
+                    progress: DeviceSettings.calibrating
+                        ? (DeviceSettings.calibration-seconds - DeviceSettings.calibration-left + 1) / max(1, DeviceSettings.calibration-seconds)
+                        : 0;
+                    animate progress {
+                        duration: 1s;
+                        easing: linear;
+                    }
+                }
+
+                Note {
+                    text: DeviceSettings.calibrating ? DeviceSettings.calibration-left + " s left" : "Starting…";
+                }
             }
 
-            HorizontalLayout {
-                alignment: end;
-                spacing: Theme.spacing;
-
+            // Cancel stays (disabled while measuring): the measurement
+            // cannot be stopped, and the dialog keeps its focus.
+            DialogButtons {
                 Button {
                     text: "Cancel";
                     enabled: !root.calibration-started;
+                    init => {
+                        self.focus();
+                    }
                     clicked => {
                         calibration.close();
                     }
                 }
 
-                Button {
+                if !root.calibration-started: Button {
                     text: "Start";
                     primary: true;
-                    enabled: root.idle && !root.calibration-started;
+                    enabled: root.idle;
                     clicked => {
                         root.calibration-started = true;
                         DeviceSettings.calibrate();
@@ -285,34 +420,62 @@ export component DevicePage {
     }
 
     reset := PopupWindow {
-        x: (root.width - root.dialog-width) / 2;
-        y: 24px;
-        width: root.dialog-width;
-        close-policy: close-on-click-outside;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: WindowSize.width;
+        height: WindowSize.height;
+        close-policy: no-auto-close;
 
-        DialogFrame {
+        Modal {
             title: "Reset the mouse to its factory settings?";
+            cancel => {
+                reset.close();
+            }
 
             Text {
-                text: "Every profile gets the factory settings, lighting, buttons and colour; the number of profiles stays. Energy saving is switched on. Undo brings the profiles back, but not energy saving or the lift-off calibration.";
+                text: "Every profile gets the factory settings, lighting, buttons and colour. The number of profiles stays.";
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Energy saving is switched on.";
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Undo brings the profiles back, but not energy saving or the lift-off calibration.";
                 wrap: word-wrap;
                 color: Theme.muted;
             }
 
             HorizontalLayout {
-                alignment: end;
+                padding-top: 8px;
                 spacing: Theme.spacing;
 
                 Button {
+                    text: "Save a backup first…";
+                    enabled: root.idle;
+                    clicked => {
+                        DeviceSettings.save-backup();
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                Button {
                     text: "Cancel";
+                    init => {
+                        self.focus();
+                    }
                     clicked => {
                         reset.close();
                     }
                 }
 
                 Button {
-                    text: "Reset";
-                    primary: true;
+                    text: "Reset mouse";
                     enabled: root.idle;
                     clicked => {
                         reset.close();
@@ -324,26 +487,35 @@ export component DevicePage {
     }
 
     original := PopupWindow {
-        x: (root.width - root.dialog-width) / 2;
-        y: 24px;
-        width: root.dialog-width;
-        close-policy: close-on-click-outside;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: WindowSize.width;
+        height: WindowSize.height;
+        close-policy: no-auto-close;
 
-        DialogFrame {
-            title: "Restore the original settings?";
+        Modal {
+            title: "Restore the settings from before konectl?";
+            cancel => {
+                original.close();
+            }
 
             Text {
-                text: "Writes back the settings from before konectl's first change (original.txt). Undo brings back the current ones.";
+                text: "Writes back the settings konectl saved before its first change (original.txt).";
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Undo brings back the current ones.";
                 wrap: word-wrap;
                 color: Theme.muted;
             }
 
-            HorizontalLayout {
-                alignment: end;
-                spacing: Theme.spacing;
-
+            DialogButtons {
                 Button {
                     text: "Cancel";
+                    init => {
+                        self.focus();
+                    }
                     clicked => {
                         original.close();
                     }

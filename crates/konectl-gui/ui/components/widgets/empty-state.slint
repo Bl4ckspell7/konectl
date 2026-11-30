@@ -1,0 +1,92 @@
+// A page without a mouse to show: the outline of the mouse, a title, a text,
+// an optional status line with a spinner, and the actions below. All the
+// screens before a mouse is shown use it (no mouse, no access, no answer).
+import { Spinner } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Outline, Shape } from "../mouse-shape.slint";
+
+export component EmptyState {
+    in property <string> title;
+    in property <string> text;
+    // A line with a spinner under the text ("" for none).
+    in property <string> status;
+    // The column's width; the commands of the access page need more.
+    in property <length> column-width: 480px;
+
+    VerticalLayout {
+        alignment: center;
+        padding: 32px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            VerticalLayout {
+                max-width: root.column-width;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-bottom: 8px;
+
+                    Rectangle {
+                        width: 88px * Shape.width / Shape.height;
+                        height: 88px;
+
+                        Outline {
+                            commands: Shape.top;
+                            stroke: Theme.muted;
+                            stroke-width: 2px;
+                            accessible-role: none;
+                        }
+
+                        Outline {
+                            commands: Shape.lines;
+                            stroke: Theme.muted;
+                            stroke-width: 1.5px;
+                            accessible-role: none;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.title;
+                    font-size: Theme.empty-title-size;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+
+                if root.text != "": Text {
+                    text: root.text;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    color: Theme.muted;
+                }
+
+                if root.status != "": HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+
+                    Spinner {
+                        indeterminate: true;
+                        min-width: 16px;
+                        max-width: 16px;
+                        min-height: 16px;
+                        max-height: 16px;
+                        accessible-role: none;
+                    }
+
+                    Text {
+                        text: root.status;
+                        font-size: Theme.label-size;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                }
+
+                @children
+            }
+        }
+    }
+}

@@ -265,7 +265,7 @@ impl Worker {
             self.connect(now);
             return;
         };
-        (self.sink)(Event::Busy(Some("Reading the mouse …")));
+        (self.sink)(Event::Busy(Some("Reading the mouse…")));
         // Before reading: a change saved during the read is then noticed.
         let backups_before: Option<SystemTime> = backups_modified(self.backups.as_ref());
         let read = read_snapshot(device.as_mut());
@@ -414,7 +414,7 @@ impl Worker {
     }
 
     fn allow_access(&mut self, now: Instant) {
-        self.send(Event::Busy(Some("Waiting for permission …")));
+        self.send(Event::Busy(Some("Waiting for permission…")));
         let outcome = self.connector.allow_access();
         self.send(Event::Busy(None));
         match outcome {

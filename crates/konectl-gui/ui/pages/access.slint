@@ -1,89 +1,103 @@
 // Shown when a mouse is connected but this user may not open it.
-import { Button, TextEdit } from "std-widgets.slint";
+import { Button, Palette, ScrollView } from "std-widgets.slint";
 import { AppState } from "../globals/app-state.slint";
 import { Theme } from "../globals/theme.slint";
+import { EmptyState } from "../components/widgets/empty-state.slint";
 
 export component AccessPage {
-    VerticalLayout {
-        alignment: center;
-        padding: 32px;
+    // The commands to run in a terminal; the only way from a Flatpak.
+    property <bool> show-commands: AppState.in-flatpak;
+
+    EmptyState {
+        width: 100%;
+        height: 100%;
+        column-width: 640px;
+        title: "konectl needs access to the mouse";
+        text: AppState.in-flatpak
+            ? "By default only the administrator can talk to the mouse directly. A rule lets whoever is logged in here do it; from the Flatpak, it is added in a terminal, once."
+            : "By default only the administrator can talk to the mouse directly. konectl can add a rule so whoever is logged in here can. You need your password once.";
 
         HorizontalLayout {
             alignment: center;
+            spacing: Theme.spacing;
+            padding-top: 4px;
 
-            VerticalLayout {
-                max-width: 640px;
-                spacing: 12px;
-
-                Text {
-                    text: "konectl needs access to the mouse";
-                    font-size: 20px;
-                    font-weight: 600;
-                    horizontal-alignment: center;
+            if !AppState.in-flatpak: Button {
+                text: "Allow access";
+                primary: true;
+                enabled: !AppState.busy;
+                clicked => {
+                    AppState.allow-access();
                 }
+            }
 
-                Text {
-                    text: "Linux lets only the administrator change mouse settings. A udev rule "
-                        + "gives access to whoever is logged in at this computer. It is installed "
-                        + "once, with your password.";
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
-                    color: Theme.muted;
+            // For a rule added another way, too.
+            Button {
+                text: "Try again";
+                enabled: !AppState.busy;
+                clicked => {
+                    AppState.retry();
                 }
+            }
 
-                if !AppState.in-flatpak: HorizontalLayout {
-                    alignment: center;
+            if !AppState.in-flatpak: Button {
+                text: root.show-commands ? "Hide terminal commands" : "Show terminal commands";
+                clicked => {
+                    root.show-commands = !root.show-commands;
+                }
+            }
+        }
 
-                    Button {
-                        text: "Allow access";
-                        primary: true;
-                        enabled: !AppState.busy;
-                        clicked => {
-                            AppState.allow-access();
-                        }
+        if root.show-commands: VerticalLayout {
+            spacing: Theme.spacing;
+            padding-top: 8px;
+
+            Text {
+                text: "Run these commands in a terminal, then try again:";
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.card-border;
+                border-radius: 6px;
+                min-height: 150px;
+                max-height: 150px;
+
+                ScrollView {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height - 2px;
+                    content-width: max(self.visible-width, commands.preferred-width + 24px);
+                    content-height: max(self.visible-height, commands.preferred-height + 16px);
+
+                    commands := TextInput {
+                        x: 12px;
+                        y: 8px;
+                        width: self.preferred-width;
+                        height: self.preferred-height;
+                        text: AppState.manual-commands;
+                        read-only: true;
+                        single-line: false;
+                        font-family: "monospace";
+                        font-size: Theme.helper-size;
+                        accessible-label: "Commands";
                     }
                 }
+            }
 
-                Rectangle {
-                    min-height: 8px;
-                    max-height: 8px;
-                }
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.spacing;
 
-                Text {
-                    text: AppState.in-flatpak
-                        ? "Run these commands in a terminal on your computer, then try again:"
-                        : "Or run these commands in a terminal:";
-                    wrap: word-wrap;
-                }
-
-                commands := TextEdit {
-                    text: AppState.manual-commands;
-                    read-only: true;
-                    wrap: no-wrap;
-                    font-size: 12px;
-                    min-height: 176px;
-                    max-height: 176px;
-                }
-
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: Theme.spacing;
-
-                    Button {
-                        text: "Copy commands";
-                        clicked => {
-                            commands.select-all();
-                            commands.copy();
-                            commands.clear-selection();
-                        }
-                    }
-
-                    Button {
-                        text: "Try again";
-                        enabled: !AppState.busy;
-                        clicked => {
-                            AppState.retry();
-                        }
+                Button {
+                    text: "Copy commands";
+                    clicked => {
+                        commands.select-all();
+                        commands.copy();
+                        commands.clear-selection();
                     }
                 }
             }

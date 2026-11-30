@@ -8,9 +8,10 @@ export global DeviceSettings {
     in-out property <int> debounce;
     // Connected through the dongle: only then pairing works.
     in property <bool> wireless;
-    // The lift-off calibration runs, with seconds left.
+    // The lift-off calibration runs, with seconds left of how many.
     in property <bool> calibrating;
     in property <int> calibration-left;
+    in property <int> calibration-seconds: 12;
     // Pairing waits for a step: 0 unplug the dongle, 1 plug it in again,
     // 2 the mouse to answer.
     in property <bool> pairing;

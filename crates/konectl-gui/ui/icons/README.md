@@ -19,6 +19,15 @@ tints them with the text colour (`ui/globals/icons.slint`).
 | `copy-add.svg`         | `Copy Add/ic_fluent_copy_add_20_regular.svg` | Add a copy          |
 | `color.svg`            | `Color/ic_fluent_color_20_regular.svg`     | Profile colour        |
 | `delete.svg`           | `Delete/ic_fluent_delete_20_regular.svg`   | Remove a profile      |
+| `more-horizontal.svg`  | `More Horizontal/ic_fluent_more_horizontal_20_regular.svg` | Profile actions |
+| `add.svg`              | `Add/ic_fluent_add_20_regular.svg`         | Add a profile         |
+| `checkmark.svg`        | `Checkmark/ic_fluent_checkmark_20_regular.svg` | In use, done, copied |
+| `dismiss.svg`          | `Dismiss/ic_fluent_dismiss_20_regular.svg` | Dismiss a banner      |
+| `error-circle.svg`     | `Error Circle/ic_fluent_error_circle_20_regular.svg` | Error banner |
+| `warning.svg`          | `Warning/ic_fluent_warning_20_regular.svg` | Warning banner        |
+| `info.svg`             | `Info/ic_fluent_info_20_regular.svg`       | Info banner           |
+| `battery-full.svg`     | `Battery 10/ic_fluent_battery_10_20_regular.svg` | Battery         |
+| `wifi.svg`             | `WiFi 1/ic_fluent_wifi_1_20_regular.svg`   | Signal                |
 
 To add one: take the `_20_regular.svg` from `assets/<Name>/SVG/` at the same commit, add
 it here and to the table, and give it a property in the `Icons` global.

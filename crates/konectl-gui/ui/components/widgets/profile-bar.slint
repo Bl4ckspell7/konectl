@@ -1,24 +1,36 @@
-// The profiles in use: which one the page shows and which one is active, and
-// one menu to activate, add, colour and remove them.
+// The profiles: which one the page edits (the tinted chip) and which one the
+// mouse uses ("In use"), and one menu to use, add, colour and remove them.
 import { Button, Palette } from "std-widgets.slint";
-import { AppState, MouseState, ProfileView } from "../../globals/app-state.slint";
+import {
+    AppState,
+    MouseState,
+    ProfileView,
+} from "../../globals/app-state.slint";
 import { Icons } from "../../globals/icons.slint";
 import { Theme } from "../../globals/theme.slint";
+import { WindowSize } from "../../globals/window.slint";
 import { ColorButton } from "color-picker.slint";
+import { KeyFocus } from "focus.slint";
+import { DialogButtons, Modal } from "modal.slint";
 
 component ProfileChip inherits Rectangle {
     in property <ProfileView> profile;
     in property <bool> selected;
     callback clicked();
+    // A right click: the menu for this profile.
+    callback menu();
 
     min-height: 32px;
     max-height: 32px;
     border-radius: 16px;
-    border-width: root.selected ? 2px : 1px;
+    border-width: root.selected ? 1.5px : 1px;
     border-color: root.selected ? Palette.accent-background : Palette.border;
-    background: touch.has-hover ? Palette.control-background : transparent;
+    background: root.selected ? Theme.accent-tint
+        : touch.has-hover ? Palette.control-background : transparent;
     accessible-role: tab;
-    accessible-label: "Profile " + root.profile.number + (root.profile.active ? ", active" : "");
+    accessible-label: "Profile " + root.profile.number
+        + (root.profile.has-color ? ", colour " + AppState.format-color(root.profile.color) : "")
+        + (root.profile.active ? ", in use" : "");
     accessible-item-selected: root.selected;
     accessible-action-default => {
         root.clicked();
@@ -28,6 +40,11 @@ component ProfileChip inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                root.menu();
+            }
         }
     }
 
@@ -55,30 +72,109 @@ component ProfileChip inherits Rectangle {
             text: root.profile.number;
             vertical-alignment: center;
             font-weight: root.selected ? 600 : 400;
+            accessible-role: none;
         }
 
-        if root.profile.active: Text {
-            text: "active";
-            font-size: 11px;
-            color: Palette.accent-background;
-            vertical-alignment: center;
+        if root.profile.active: HorizontalLayout {
+            spacing: 3px;
+
+            VerticalLayout {
+                alignment: center;
+
+                Image {
+                    source: Icons.checkmark;
+                    width: 14px;
+                    height: 14px;
+                    colorize: Palette.accent-background;
+                    accessible-role: none;
+                }
+            }
+
+            Text {
+                text: "In use";
+                font-size: Theme.helper-size;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        radius: root.border-radius;
+        activated => {
+            root.clicked();
         }
     }
 }
 
-// An entry of the profile menu.
+// A round button next to the chips.
+component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: touch.has-hover && root.enabled ? Palette.control-background : transparent;
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    Image {
+        source: root.icon;
+        width: 18px;
+        height: 18px;
+        colorize: Palette.foreground;
+        accessible-role: none;
+    }
+
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        radius: root.border-radius;
+        activated => {
+            root.clicked();
+        }
+    }
+}
+
+// An entry of the profile menu, with a reason under it when it cannot be used.
 component MenuEntry inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> enabled: true;
+    in property <string> note;
     callback clicked();
 
     min-height: 32px;
-    max-height: 32px;
     border-radius: 6px;
     background: touch.has-hover && root.enabled ? Palette.control-background : transparent;
     accessible-role: button;
     accessible-label: root.text;
+    accessible-description: root.note;
     accessible-enabled: root.enabled;
     accessible-action-default => {
         if root.enabled {
@@ -99,10 +195,12 @@ component MenuEntry inherits Rectangle {
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
         spacing: 10px;
 
         VerticalLayout {
-            alignment: center;
+            alignment: start;
 
             Image {
                 source: root.icon;
@@ -113,26 +211,68 @@ component MenuEntry inherits Rectangle {
             }
         }
 
-        Text {
-            text: root.text;
-            vertical-alignment: center;
-            color: root.ink;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
             horizontal-stretch: 1;
+
+            Text {
+                text: root.text;
+                color: root.ink;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+
+            if root.note != "": Text {
+                text: root.note;
+                font-size: Theme.helper-size;
+                color: Theme.muted;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+
+    KeyFocus {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        radius: root.border-radius;
+        activated => {
+            root.clicked();
         }
     }
 }
 
 export component ProfileBar {
     in property <ProfileView> selected;
+    // Too narrow for the note on the chips' line: it gets its own.
+    in property <bool> narrow;
     property <bool> idle: !AppState.busy && AppState.state == MouseState.connected;
+    // The page edits a profile the mouse does not use.
+    property <bool> elsewhere: !root.selected.active && AppState.active-profile > 0;
+    property <length> menu-width: 260px;
+    // Where the menu opens: under the chip or button that opened it.
+    property <length> menu-x;
+
+    function open-menu(x: length) {
+        root.menu-x = min(x, root.width - root.menu-width);
+        menu.show();
+    }
+
+    function select(number: int) {
+        AppState.profile = number;
+        AppState.profile-selected(number);
+    }
 
     // Only its picker is used, opened from the menu.
     colour := ColorButton {
-        x: root.width - self.width;
-        y: (root.height - self.height) / 2;
+        x: min(root.menu-x, root.width - self.popup-width);
+        y: 0;
         swatch-hidden: true;
-        label: "Profile colour";
-        popup-x: self.width - 256px;
+        label: "Colour of profile " + root.selected.number;
+        helper: "The DPI light flashes this colour when the mouse switches to this profile.";
+        none-text: "No colour (no flash)";
         color: root.selected.color;
         has-color: root.selected.has-color;
         allow-none: true;
@@ -145,77 +285,131 @@ export component ProfileBar {
         }
     }
 
-    HorizontalLayout {
+    VerticalLayout {
         spacing: Theme.spacing;
 
-        Text {
-            text: "Profile";
-            color: Theme.muted;
-            vertical-alignment: center;
-        }
+        HorizontalLayout {
+            spacing: Theme.spacing;
 
-        for profile in AppState.profiles: ProfileChip {
-            horizontal-stretch: 0;
-            profile: profile;
-            selected: profile.number == AppState.profile;
-            clicked => {
-                AppState.profile = profile.number;
-                AppState.profile-selected(profile.number);
+            Text {
+                text: "Profile";
+                color: Theme.muted;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            for profile in AppState.profiles: ProfileChip {
+                horizontal-stretch: 0;
+                profile: profile;
+                selected: profile.number == AppState.profile;
+                clicked => {
+                    root.select(profile.number);
+                }
+                menu => {
+                    root.select(profile.number);
+                    if root.idle {
+                        root.open-menu(self.x);
+                    }
+                }
+            }
+
+            if AppState.profiles.length < 5: RoundButton {
+                icon: Icons.add;
+                label: "Add a copy of profile " + root.selected.number;
+                enabled: root.idle;
+                clicked => {
+                    AppState.add-profile(AppState.profile);
+                }
+            }
+
+            more := Button {
+                icon: Icons.more-horizontal;
+                colorize-icon: true;
+                accessible-label: "Profile actions";
+                enabled: root.idle;
+                clicked => {
+                    root.open-menu(self.x);
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            if root.elsewhere && !root.narrow: Text {
+                text: "The mouse uses profile " + AppState.active-profile + ".";
+                vertical-alignment: center;
+                color: Theme.muted;
+            }
+
+            if root.elsewhere && !root.narrow: Button {
+                text: "Use profile " + root.selected.number;
+                enabled: root.idle;
+                clicked => {
+                    AppState.activate-profile(AppState.profile);
+                }
             }
         }
 
-        Rectangle {
-            horizontal-stretch: 1;
-        }
+        if root.elsewhere && root.narrow: HorizontalLayout {
+            spacing: Theme.spacing;
 
-        menu-button := Button {
-            text: "Profile";
-            icon: Icons.chevron-down;
-            colorize-icon: true;
-            enabled: root.idle;
-            clicked => {
-                menu.show();
+            Text {
+                text: "The mouse uses profile " + AppState.active-profile + ".";
+                vertical-alignment: center;
+                color: Theme.muted;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+
+            Button {
+                text: "Use profile " + root.selected.number;
+                enabled: root.idle;
+                clicked => {
+                    AppState.activate-profile(AppState.profile);
+                }
             }
         }
     }
 
     menu := PopupWindow {
-        x: root.width - 240px;
-        y: root.height + 4px;
-        width: 240px;
+        x: root.menu-x;
+        y: 36px;
+        width: root.menu-width;
         close-policy: close-on-click;
 
         Rectangle {
-            background: Palette.background;
+            background: Theme.surface;
             border-radius: Theme.radius;
             border-width: 1px;
-            border-color: Palette.border;
+            border-color: Theme.card-border;
             drop-shadow-blur: 10px;
             drop-shadow-color: Theme.shadow;
 
             VerticalLayout {
                 padding: 4px;
 
-                MenuEntry {
-                    text: root.selected.active ? "Profile " + AppState.profile + " is active" : "Activate profile " + AppState.profile;
+                if !root.selected.active: MenuEntry {
+                    text: "Use profile " + root.selected.number;
                     icon: Icons.checkmark-circle;
-                    enabled: root.idle && !root.selected.active;
+                    enabled: root.idle;
                     clicked => {
                         AppState.activate-profile(AppState.profile);
                     }
                 }
 
                 MenuEntry {
-                    text: "Add a copy of profile " + AppState.profile;
+                    text: "Add a copy of profile " + root.selected.number;
                     icon: Icons.copy-add;
                     enabled: root.idle && AppState.profiles.length < 5;
+                    note: AppState.profiles.length < 5 ? "" : "The mouse has room for 5 profiles.";
                     clicked => {
                         AppState.add-profile(AppState.profile);
                     }
                 }
 
                 MenuEntry {
-                    text: "Colour …";
+                    text: "Colour…";
                     icon: Icons.color;
                     enabled: root.idle;
                     clicked => {
@@ -224,9 +418,11 @@ export component ProfileBar {
                 }
 
                 MenuEntry {
-                    text: "Remove profile " + AppState.profile + " …";
+                    text: "Remove profile " + root.selected.number + "…";
                     icon: Icons.delete;
                     enabled: root.idle && !root.selected.active && AppState.profiles.length > 1;
+                    note: AppState.profiles.length <= 1 ? "It is the only profile."
+                        : root.selected.active ? "The mouse uses it: use another profile first." : "";
                     clicked => {
                         confirm.show();
                     }
@@ -236,52 +432,46 @@ export component ProfileBar {
     }
 
     confirm := PopupWindow {
-        x: root.width - 380px;
-        y: root.height + 6px;
-        width: 380px;
-        close-policy: close-on-click-outside;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: WindowSize.width;
+        height: WindowSize.height;
+        close-policy: no-auto-close;
 
-        Rectangle {
-            background: Palette.background;
-            border-radius: Theme.radius;
-            border-width: 1px;
-            border-color: Palette.border;
-            drop-shadow-blur: 10px;
-            drop-shadow-color: Theme.shadow;
+        Modal {
+            title: "Remove profile " + root.selected.number + "?";
+            cancel => {
+                confirm.close();
+            }
 
-            VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
+            Text {
+                text: "Its settings are lost. The profiles after it move down one slot, and buttons that switch to it are set to Off.";
+                wrap: word-wrap;
+            }
 
-                Text {
-                    text: "Remove profile " + AppState.profile + "?";
-                    font-weight: 600;
-                }
+            Text {
+                text: "Undo brings it back.";
+                wrap: word-wrap;
+                color: Theme.muted;
+            }
 
-                Text {
-                    text: "Its settings are lost. The profiles after it move down one slot, and buttons that switch to it are disabled. Undo brings it back.";
-                    wrap: word-wrap;
-                    color: Theme.muted;
-                }
-
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: Theme.spacing;
-
-                    Button {
-                        text: "Cancel";
-                        clicked => {
-                            confirm.close();
-                        }
+            DialogButtons {
+                Button {
+                    text: "Cancel";
+                    init => {
+                        self.focus();
                     }
+                    clicked => {
+                        confirm.close();
+                    }
+                }
 
-                    Button {
-                        text: "Remove";
-                        primary: true;
-                        clicked => {
-                            confirm.close();
-                            AppState.remove-profile(AppState.profile);
-                        }
+                Button {
+                    text: "Remove profile " + root.selected.number;
+                    enabled: root.idle;
+                    clicked => {
+                        confirm.close();
+                        AppState.remove-profile(AppState.profile);
                     }
                 }
             }

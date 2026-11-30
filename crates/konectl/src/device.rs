@@ -13,8 +13,8 @@ use crate::error::{Error, Result};
 use crate::macros::Macro;
 use crate::protocol::{self, Battery, FunctionEvent, Report, Signal, Status};
 use crate::settings::{
-    Effect, Firmware, Info, LiftOff, Lighting, PROFILE_COUNT, ProfileEntry, ProfileSettings,
-    Sensor, check_debounce_ms, profile_in_use, profile_index, set_profile_color,
+    Firmware, Info, LiftOff, Lighting, PROFILE_COUNT, ProfileEntry, ProfileSettings, Sensor,
+    check_debounce_ms, profile_in_use, profile_index, set_profile_color,
 };
 use crate::transport::{HidTransport, Transport};
 
@@ -1055,17 +1055,12 @@ impl<T: Transport> KoneProAir<T> {
         if stored_sensor.bytes() != sensor.write_bytes() {
             return Ok(Some("sensor settings"));
         }
-        if let (Some(lighting), Some(stored)) = (lighting, stored_lighting) {
-            // With the AIMO effect the mouse reports what it currently shows
-            // instead of the saved values, so only the effect can be compared.
-            let lighting_stored: bool = if lighting.effect() == Effect::Aimo {
-                stored.effect() == Effect::Aimo
-            } else {
-                stored == *lighting
-            };
-            if !lighting_stored {
-                return Ok(Some("lighting settings"));
-            }
+        // With AIMO and the battery indication the mouse changes some
+        // values itself; those are not compared.
+        if let (Some(lighting), Some(stored)) = (lighting, stored_lighting)
+            && !lighting.matches_stored(&stored)
+        {
+            return Ok(Some("lighting settings"));
         }
         if let (Some(buttons), Some(stored)) = (buttons, stored_buttons)
             && stored != *buttons
@@ -1252,6 +1247,7 @@ mod tests {
         BUTTON_FUNCTIONS_REPLY, BUTTONS_REPLY, CABLE_INFO_REPLY, EASY_SHIFT_BUTTONS_REPLY,
         INFO_REPLY, LIGHTING_REPLY, PROFILE_TABLE_REPLY,
     };
+    use crate::settings::Effect;
     use crate::settings::{Lighting, Sensor};
 
     /// Replays canned replies: each write releases the next batch of replies.
@@ -1475,6 +1471,25 @@ mod tests {
         shown.lighting.set_left(Rgb::new(1, 2, 3));
         let mut mouse = connect(write_batches(&shown));
         mouse.write_settings(&settings).expect("write");
+    }
+
+    #[test]
+    fn battery_lighting_is_verified_without_brightness_and_speed() {
+        let mut settings = start_settings();
+        settings
+            .lighting
+            .set_effect(Effect::Battery)
+            .expect("known effect");
+        // The mouse sets brightness and speed itself (80 % and 8 at 87 %).
+        let mut shown = settings;
+        shown.lighting.set_brightness(80).expect("brightness");
+        shown.lighting.set_speed(8).expect("speed");
+        let mut mouse = connect(write_batches(&shown));
+        mouse.write_settings(&settings).expect("write");
+        // Another colour is a difference.
+        let mut recoloured = shown;
+        recoloured.lighting.set_left(Rgb::new(1, 2, 3));
+        assert!(!settings.lighting.matches_stored(&recoloured.lighting));
     }
 
     #[test]

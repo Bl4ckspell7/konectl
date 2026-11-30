@@ -1,82 +1,87 @@
 // Shown instead of the pages while no mouse can be used: none found, reading
 // it failed, or it sleeps before it was ever read. A mouse that does not
 // answer through the dongle may not be paired with it: pairing starts here.
-import { Button, Spinner } from "std-widgets.slint";
+import { Button } from "std-widgets.slint";
 import { AppState, MouseState } from "../globals/app-state.slint";
 import { Theme } from "../globals/theme.slint";
+import { Caption } from "../components/widgets/group.slint";
+import { EmptyState } from "../components/widgets/empty-state.slint";
 import { PairingDialog } from "../components/pairing-dialog.slint";
 
 export component StatePage {
     property <bool> asleep: AppState.state == MouseState.asleep;
     property <bool> failed: AppState.problem != "";
+    property <bool> searching: AppState.state == MouseState.searching && !root.failed;
+    // Searching for a while: tips, and the demo to look around.
+    property <bool> long-search;
 
-    VerticalLayout {
-        alignment: center;
-        padding: 32px;
+    changed searching => {
+        self.long-search = false;
+    }
+
+    Timer {
+        interval: 10s;
+        running: root.searching && !root.long-search;
+        triggered => {
+            root.long-search = true;
+        }
+    }
+
+    EmptyState {
+        width: 100%;
+        height: 100%;
+        title: root.asleep ? "The mouse does not answer"
+            : root.failed ? "The mouse could not be read" : "Looking for the mouse";
+        text: root.asleep
+            ? "Move it, or switch it on. konectl connects as soon as it answers. A new mouse or dongle has to be paired first."
+            : root.failed ? AppState.problem
+            : "Connect the wireless dongle or the USB cable of your ROCCAT Kone Pro Air.";
+        status: root.asleep ? "Checking every few seconds" : root.searching ? "Searching…" : "";
+
+        if root.searching && root.long-search: VerticalLayout {
+            spacing: 4px;
+            padding-top: 4px;
+
+            Caption {
+                text: "Still nothing? Plug the dongle directly into the computer, not into a hub, and switch the mouse on with the switch underneath.";
+                horizontal-alignment: center;
+            }
+        }
 
         HorizontalLayout {
             alignment: center;
+            spacing: Theme.spacing;
+            padding-top: 4px;
 
-            VerticalLayout {
-                max-width: 560px;
-                spacing: 12px;
-
-                if !root.failed && !root.asleep: HorizontalLayout {
-                    alignment: center;
-
-                    Spinner {
-                        indeterminate: true;
-                        min-width: 32px;
-                        max-width: 32px;
-                        min-height: 32px;
-                        max-height: 32px;
-                    }
+            if root.asleep || root.failed: Button {
+                text: "Try again";
+                enabled: !AppState.busy;
+                clicked => {
+                    AppState.retry();
                 }
+            }
 
-                Text {
-                    text: root.asleep ? "The mouse does not answer"
-                        : root.failed ? "The mouse could not be read" : "Looking for the mouse";
-                    font-size: 20px;
-                    font-weight: 600;
-                    horizontal-alignment: center;
+            // Only the dongle answers while the mouse does not.
+            if root.asleep: Button {
+                text: "Pair…";
+                enabled: !AppState.busy;
+                clicked => {
+                    pairing.open();
                 }
+            }
 
-                Text {
-                    text: root.asleep
-                        ? "Move it, or switch it on. konectl connects as soon as it answers. A new mouse or dongle has to be paired first."
-                        : root.failed ? AppState.problem
-                        : "Connect the wireless dongle or the USB cable of your ROCCAT Kone Pro Air.";
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
-                    color: Theme.muted;
-                }
-
-                if root.asleep || root.failed: HorizontalLayout {
-                    alignment: center;
-                    spacing: Theme.spacing;
-
-                    Button {
-                        text: "Try again";
-                        enabled: !AppState.busy;
-                        clicked => {
-                            AppState.retry();
-                        }
-                    }
-
-                    // Only the dongle answers while the mouse does not.
-                    if root.asleep: Button {
-                        text: "Pair …";
-                        enabled: !AppState.busy;
-                        clicked => {
-                            pairing.open();
-                        }
-                    }
+            if root.searching && root.long-search && !AppState.demo: Button {
+                text: "Try the demo mouse";
+                clicked => {
+                    AppState.try-demo();
                 }
             }
         }
     }
 
     pairing := PairingDialog {
+        width: 0;
+        height: 0;
         available: root.asleep && !AppState.busy;
     }
 }

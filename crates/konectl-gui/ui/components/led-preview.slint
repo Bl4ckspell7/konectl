@@ -68,15 +68,40 @@ export component LedPreview {
     // official software too.
     property <float> pulse: root.effect == 0 ? 0
         : root.effect == 2 || root.effect == 7 ? (1 - cos(root.phase * 360deg)) / 2
-        : root.effect == 3 ? ((root.phase < 0.12 || (root.phase > 0.24 && root.phase < 0.36)) ? 1 : 0.1)
-        : root.effect == 5 ? (root.phase < 0.5 ? 1 : 0)
+        : root.effect == 3 ? root.heartbeat(root.phase)
+        : root.effect == 5 ? (root.blink-phase < 0.5 ? 1 : 0)
         : 1;
+    // Blinking is faster than the other effects: three blinks per cycle.
+    property <float> blink-phase: root.phase * 3 - floor(root.phase * 3);
     property <float> level: root.brightness / 100 * root.pulse;
     // Wave: one round of colours takes three cycles; AIMO changes slowly.
     property <float> wave-hue: root.seconds / (3 * root.period) * 360;
     property <float> slow-hue: root.seconds * 12 - floor(root.seconds * 12 / 360) * 360;
     // Drawing units to pixels.
     property <length> unit: 132px / Shape.width;
+
+    // A smooth step from 0 to 1 over `t` in 0–1.
+    function ease(t: float) -> float {
+        return (1 - cos(clamp(t, 0, 1) * 180deg)) / 2;
+    }
+
+    // Heartbeat, as the mouse shows it: a slow beat, a slight dip, a quicker
+    // second beat, then dimming to off and a pause.
+    function heartbeat(at: float) -> float {
+        if at < 0.30 {
+            return root.ease(at / 0.30);
+        }
+        if at < 0.42 {
+            return 1 - 0.45 * root.ease((at - 0.30) / 0.12);
+        }
+        if at < 0.52 {
+            return 0.55 + 0.45 * root.ease((at - 0.42) / 0.10);
+        }
+        if at < 0.80 {
+            return 1 - root.ease((at - 0.52) / 0.28);
+        }
+        return 0;
+    }
 
     function shown(base: color, offset: float) -> color {
         if root.effect == 4 {

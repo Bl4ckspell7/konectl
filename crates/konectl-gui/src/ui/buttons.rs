@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use konectl::buttons::{BUTTON_COUNT, HostFunction};
 use konectl::{Backup, ButtonAction, Buttons, Layer, Macro, MacroMode};
-use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::{Model, SharedModel, lock, selected_profile};
 use crate::functions::{self, BUTTON_NAMES, Group, Kind};
@@ -59,10 +59,75 @@ fn shown_group(groups: &[Group], chosen: Option<&str>, action: ButtonAction) -> 
 }
 
 /// Shown first in a list that does not have the button's function.
-const CHOOSE: &str = "Choose …";
+const CHOOSE: &str = "Choose…";
+
+/// The buttons held for Easy-Shift: their Standard function is Easy-Shift,
+/// so they have none of their own in the Easy-Shift layer.
+fn easy_shift_buttons(buttons: &Buttons) -> Vec<u8> {
+    (1..BUTTON_COUNT)
+        .filter(|&number| {
+            buttons
+                .has_easy_shift_function(number)
+                .is_ok_and(|has| !has)
+        })
+        .collect()
+}
+
+/// What the shown layer is: "What each button does." or, for Easy-Shift,
+/// which buttons to hold.
+fn layer_note(buttons: &Buttons, layer: Layer) -> String {
+    if layer == Layer::Standard {
+        return "What each button does.".to_owned();
+    }
+    let held: Vec<String> = easy_shift_buttons(buttons)
+        .iter()
+        .map(u8::to_string)
+        .collect();
+    match held.as_slice() {
+        [] => "No button is set to Easy-Shift: give one the Easy-Shift function in the Standard layer."
+            .to_owned(),
+        [one] => format!("While you hold button {one} (Easy-Shift)."),
+        [first @ .., last] => format!(
+            "While you hold button {} or {last} (Easy-Shift).",
+            first.join(", ")
+        ),
+    }
+}
+
+/// A row of the list: what the button does in `layer`.
+fn row(buttons: &Buttons, number: u8, layer: Layer) -> ButtonView {
+    let name: SharedString = BUTTON_NAMES[usize::from(number - 1)].into();
+    let locked_as = |function: &str| ButtonView {
+        number: i32::from(number),
+        name: name.clone(),
+        function: function.into(),
+        key_cap: SharedString::new(),
+        key_name: SharedString::new(),
+        locked: true,
+    };
+    if layer == Layer::EasyShift {
+        if number == BUTTON_COUNT {
+            return locked_as("No function with Easy-Shift");
+        }
+        if easy_shift_buttons(buttons).contains(&number) {
+            return locked_as("Easy-Shift (held)");
+        }
+    }
+    let (function, key_cap, key_name) = buttons
+        .action(number, layer)
+        .map_or_else(|_| Default::default(), functions::shown);
+    ButtonView {
+        number: i32::from(number),
+        name,
+        function: function.into(),
+        key_cap: key_cap.into(),
+        key_name: key_name.into(),
+        locked: false,
+    }
+}
 
 /// The labels of a list group and the one to show: the button's function,
-/// or a first "Choose …" entry when the group does not have it.
+/// or a first "Choose…" entry when the group does not have it.
 fn list(group: &Group, action: ButtonAction) -> (Vec<SharedString>, i32) {
     let labels = group
         .functions
@@ -167,8 +232,8 @@ pub fn show(ui: &AppWindow, model: &mut Model) {
         page.set_buttons(ModelRc::default());
         page.set_groups(ModelRc::default());
         page.set_kind(SharedString::new());
-        page.set_title(SharedString::new());
         page.set_current(SharedString::new());
+        page.set_layer_note(SharedString::new());
         page.set_note("The button assignments of this profile could not be read.".into());
         model.button_shown = None;
         model.button_group = None;
@@ -181,25 +246,21 @@ pub fn show(ui: &AppWindow, model: &mut Model) {
         .unwrap_or(ButtonAction::Disabled);
 
     let rows: Vec<ButtonView> = (1..=BUTTON_COUNT)
-        .map(|number| ButtonView {
-            number: i32::from(number),
-            name: BUTTON_NAMES[usize::from(number - 1)].into(),
-            function: buttons
-                .action(number, layer)
-                .map_or_else(|_| String::new(), functions::describe)
-                .into(),
-        })
+        .map(|number| row(&buttons, number, layer))
         .collect();
-    page.set_buttons(ModelRc::from(Rc::new(VecModel::from(rows))));
-    let name: &str = BUTTON_NAMES[usize::from(button - 1)];
-    page.set_title(
-        match layer {
-            Layer::Standard => format!("Button {button}: {name}"),
-            Layer::EasyShift => format!("Button {button}: {name}, with Easy-Shift"),
+    // Rows that did not change stay as they are: the selected one holds the
+    // editor, with what is being typed and the keyboard focus.
+    let current = page.get_buttons();
+    if current.row_count() == rows.len() {
+        for (index, row) in rows.into_iter().enumerate() {
+            if current.row_data(index).as_ref() != Some(&row) {
+                current.set_row_data(index, row);
+            }
         }
-        .into(),
-    );
-    page.set_current(functions::describe(action).into());
+    } else {
+        page.set_buttons(ModelRc::from(Rc::new(VecModel::from(rows))));
+    }
+    page.set_layer_note(layer_note(&buttons, layer).into());
 
     let groups: Vec<Group> = functions::offered(&buttons, button, layer, &in_use);
     page.set_note(note(&buttons, button, layer, action, &groups).into());
@@ -213,6 +274,15 @@ pub fn show(ui: &AppWindow, model: &mut Model) {
     }
     let shown: usize = shown_group(&groups, model.button_group, action);
     page.set_group(i32::try_from(shown).unwrap_or(-1));
+    // The group shown does not have the button's function (another group was
+    // chosen, or the function is in none): say what it does now.
+    let in_shown: bool =
+        functions::position(&groups, action).is_some_and(|(group, _)| group == shown);
+    page.set_current(if in_shown {
+        SharedString::new()
+    } else {
+        functions::describe(action).into()
+    });
     let group: Option<&Group> = groups.get(shown);
     page.set_kind(group.map_or("", |group| kind_name(group.kind)).into());
     let (labels, function) = group.map_or((Vec::new(), -1), |group| list(group, action));
@@ -329,18 +399,34 @@ pub fn install(ui: &AppWindow, requests: &Requests, model: &SharedModel) {
         }
         shown();
     });
-    let (window, shared) = (ui.as_weak(), model.clone());
+    let (window, shared, sender) = (ui.as_weak(), model.clone(), requests.clone());
     page.on_choose_group(move |index| {
         let Some(ui) = window.upgrade() else {
             return;
         };
         let mut model = lock(&shared);
-        if let Some((_, buttons, in_use)) = selected_buttons(&ui, &model) {
+        if let Some((profile, buttons, in_use)) = selected_buttons(&ui, &model) {
             let groups: Vec<Group> = functions::offered(&buttons, button(&ui), layer(&ui), &in_use);
-            model.button_group = usize::try_from(index)
+            let group: Option<&Group> = usize::try_from(index)
                 .ok()
-                .and_then(|index| groups.get(index))
-                .map(|group| group.name);
+                .and_then(|index| groups.get(index));
+            model.button_group = group.map(|group| group.name);
+            // A group of one function ("Off"): choosing it is choosing that.
+            let current: ButtonAction = buttons
+                .action(button(&ui), layer(&ui))
+                .unwrap_or(ButtonAction::Disabled);
+            if let Some(&[(_, only)]) = group
+                .filter(|group| group.kind == Kind::List)
+                .map(|group| group.functions.as_slice())
+                && only != current
+            {
+                sender.send(Request::SetButton {
+                    profile,
+                    button: button(&ui),
+                    layer: layer(&ui),
+                    action: only,
+                });
+            }
         }
         show(&ui, &mut model);
     });
@@ -471,6 +557,69 @@ mod tests {
         assert_eq!((labels[0].as_str(), shown), (CHOOSE, 0));
         assert_eq!(chosen(&group, named("back"), 0), None);
         assert_eq!(chosen(&group, named("back"), 2), Some(named("volume-up")));
+    }
+
+    #[test]
+    fn the_easy_shift_layer_names_the_held_buttons() {
+        let mut buttons: Buttons = DemoState::new().backup.profiles[0]
+            .buttons
+            .expect("the demo has buttons");
+        let easy_shift: ButtonAction = "easy-shift".parse().expect("named");
+        let back: ButtonAction = "back".parse().expect("named");
+        for number in 1..BUTTON_COUNT {
+            if buttons
+                .action(number, Layer::Standard)
+                .is_ok_and(|action| action == easy_shift)
+            {
+                buttons
+                    .set_action(number, Layer::Standard, back)
+                    .expect("allowed");
+            }
+        }
+        assert_eq!(
+            layer_note(&buttons, Layer::Standard),
+            "What each button does."
+        );
+        assert!(layer_note(&buttons, Layer::EasyShift).starts_with("No button is set"));
+        buttons
+            .set_action(6, Layer::Standard, easy_shift)
+            .expect("allowed");
+        assert_eq!(
+            layer_note(&buttons, Layer::EasyShift),
+            "While you hold button 6 (Easy-Shift)."
+        );
+        let held: ButtonView = row(&buttons, 6, Layer::EasyShift);
+        assert!(held.locked);
+        assert_eq!(held.function.as_str(), "Easy-Shift (held)");
+        assert!(row(&buttons, 8, Layer::EasyShift).locked);
+        assert!(!row(&buttons, 7, Layer::EasyShift).locked);
+        buttons
+            .set_action(7, Layer::Standard, easy_shift)
+            .expect("allowed");
+        assert_eq!(
+            layer_note(&buttons, Layer::EasyShift),
+            "While you hold button 6 or 7 (Easy-Shift)."
+        );
+    }
+
+    #[test]
+    fn a_key_row_shows_a_keycap() {
+        let mut buttons: Buttons = DemoState::new().backup.profiles[0]
+            .buttons
+            .expect("the demo has buttons");
+        buttons
+            .set_action(7, Layer::Standard, "key:apostrophe".parse().expect("key"))
+            .expect("allowed");
+        let view: ButtonView = row(&buttons, 7, Layer::Standard);
+        assert_eq!(
+            (
+                view.function.as_str(),
+                view.key_cap.as_str(),
+                view.key_name.as_str()
+            ),
+            ("Key", "'", "apostrophe")
+        );
+        assert!(!view.locked);
     }
 
     #[test]

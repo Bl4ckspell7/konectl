@@ -166,6 +166,48 @@ fn set_colour(backup: &mut Backup, number: u8, colour: Option<Rgb>) {
     }
 }
 
+/// What a failed settings write was about: "sensor settings write" →
+/// "sensor settings"; `None` for anything else (reads, queries, commands
+/// such as the factory reset).
+fn write_subject(command: &str) -> Option<&str> {
+    match command.strip_suffix(" write")? {
+        "button" => Some("buttons"),
+        "profile table" => Some("profiles"),
+        what @ ("macro" | "lighting" | "sensor settings" | "energy saving") => Some(what),
+        _ => None,
+    }
+}
+
+/// A failed change in plain words. `reread`: the mouse was read again
+/// afterwards, so the page shows what it has.
+pub(super) fn failure_text(error: &konectl::Error, reread: bool) -> String {
+    let shown: &str = if reread {
+        " The page shows what the mouse has now."
+    } else {
+        ""
+    };
+    match error {
+        konectl::Error::NotReachable
+        | konectl::Error::Rejected {
+            code: ASLEEP_CODE, ..
+        } => "The change did not reach the mouse: it does not answer. Move it, or switch it on."
+            .to_owned(),
+        konectl::Error::Rejected { command, .. } if let Some(what) = write_subject(command) => {
+            format!("Couldn't change the {what}: the mouse refused it.{shown}")
+        }
+        konectl::Error::Timeout(command) if let Some(what) = write_subject(command) => {
+            format!("Couldn't change the {what}: the mouse did not answer in time.{shown}")
+        }
+        konectl::Error::VerifyFailed(what) => {
+            format!("The {what} did not read back as written.{shown}")
+        }
+        konectl::Error::NotFound => {
+            "The change failed: the mouse is no longer connected.".to_owned()
+        }
+        other => format!("The change failed: {other}.{shown}"),
+    }
+}
+
 fn removed_note(profile: u8, removed: &RemovedProfile) -> String {
     let mut note: String = format!("Removed profile {profile}.");
     let moves: Vec<String> = removed
@@ -178,9 +220,9 @@ fn removed_note(profile: u8, removed: &RemovedProfile) -> String {
     }
     match removed.disabled_buttons {
         0 => {}
-        1 => note.push_str(" A button that switched to it is now disabled."),
+        1 => note.push_str(" A button that switched to it is now Off."),
         count => note.push_str(&format!(
-            " {count} buttons that switched to it are now disabled."
+            " {count} buttons that switched to it are now Off."
         )),
     }
     note
@@ -192,13 +234,28 @@ impl Worker {
     pub(super) fn apply_edits(&mut self, edits: &[(u8, Edit)], now: Instant) {
         log::debug!("edits {edits:?}");
         match self.write_edits(edits) {
-            Ok(commands) => self.changed(Done::commands(commands)),
+            Ok((commands, written)) => {
+                // Only what was written; nothing when the mouse had the
+                // values already.
+                let shown: Vec<(u8, Edit)> = edits
+                    .iter()
+                    .filter(|(profile, _)| written.contains(profile))
+                    .copied()
+                    .collect();
+                let note: Option<String> = crate::edit::summary(&shown);
+                self.changed(Done {
+                    commands,
+                    note,
+                    select: None,
+                });
+            }
             Err(Failure::Refused(error)) => self.change_refused(error),
             Err(Failure::Failed { error, pushed }) => self.change_failed(error, pushed, now),
         }
     }
 
-    fn write_edits(&mut self, edits: &[(u8, Edit)]) -> Result<CommandLines, Failure> {
+    /// Writes the edits; returns their commands and the profiles written.
+    fn write_edits(&mut self, edits: &[(u8, Edit)]) -> Result<(CommandLines, Vec<u8>), Failure> {
         let mut profiles: Vec<u8> = Vec::new();
         for (profile, _) in edits {
             if !profiles.contains(profile) {
@@ -230,8 +287,9 @@ impl Worker {
             }
         }
         let mut commands = CommandLines::new();
+        let mut written_profiles: Vec<u8> = Vec::new();
         if writes.is_empty() {
-            return Ok(commands);
+            return Ok((commands, written_profiles));
         }
         self.save_state(true).map_err(unread)?;
         let written = |error: konectl::Error| Failure::Failed {
@@ -249,8 +307,9 @@ impl Worker {
                 set_settings(&mut snapshot.backup, after);
             }
             commands.extend(command_line::settings(&current, &after));
+            written_profiles.push(after.profile());
         }
-        Ok(commands)
+        Ok((commands, written_profiles))
     }
 
     /// Gives a button a function (not a macro).
@@ -281,9 +340,18 @@ impl Worker {
         });
         match result {
             Ok(Some(())) => {
-                self.changed(Done::commands(command_line::button(
-                    profile, button, layer, action,
-                )));
+                let with: &str = match layer {
+                    Layer::Standard => "",
+                    Layer::EasyShift => " with Easy-Shift",
+                };
+                self.changed(Done {
+                    commands: command_line::button(profile, button, layer, action),
+                    note: Some(format!(
+                        "Button {button}{with}: {} (profile {profile})",
+                        crate::functions::describe(action)
+                    )),
+                    select: None,
+                });
             }
             Ok(None) => self.changed(Done::commands(CommandLines::new())),
             Err(Failure::Refused(error)) => self.change_refused(error),
@@ -309,7 +377,7 @@ impl Worker {
                 return;
             }
         };
-        self.send(Event::Busy(Some("Writing the macro …")));
+        self.send(Event::Busy(Some("Writing the macro…")));
         let result: Result<(), Failure> = (|| {
             let unread = |error: konectl::Error| Failure::Failed {
                 error,
@@ -407,7 +475,11 @@ impl Worker {
         self.profile_change(now, |device, backup| {
             device.set_active_profile(profile)?;
             backup.active_profile = profile;
-            Ok(Done::commands(command_line::activate(profile)))
+            Ok(Done {
+                commands: command_line::activate(profile),
+                note: Some(format!("The mouse uses profile {profile}")),
+                select: None,
+            })
         });
     }
 
@@ -415,14 +487,19 @@ impl Worker {
         self.profile_change(now, |device, backup| {
             device.set_profile_color(profile, colour)?;
             set_colour(backup, profile, colour);
-            Ok(Done::commands(command_line::profile_colour(
-                profile, colour,
-            )))
+            Ok(Done {
+                commands: command_line::profile_colour(profile, colour),
+                note: Some(match colour {
+                    Some(colour) => format!("Profile {profile}: colour {colour}"),
+                    None => format!("Profile {profile}: no colour"),
+                }),
+                select: None,
+            })
         });
     }
 
     pub(super) fn add_profile(&mut self, copy_from: u8, now: Instant) {
-        self.send(Event::Busy(Some("Adding a profile …")));
+        self.send(Event::Busy(Some("Adding a profile…")));
         self.profile_change(now, |device, backup| {
             let number: u8 = device.add_profile(copy_from)?;
             *backup = device.backup()?;
@@ -438,7 +515,7 @@ impl Worker {
     }
 
     pub(super) fn remove_profile(&mut self, profile: u8, now: Instant) {
-        self.send(Event::Busy(Some("Removing the profile …")));
+        self.send(Event::Busy(Some("Removing the profile…")));
         self.profile_change(now, |device, backup| {
             let removed: RemovedProfile = device.remove_profile(profile)?;
             *backup = device.backup()?;
@@ -466,7 +543,7 @@ impl Worker {
             return;
         };
         let plan: Plan = undo::plan(&current, &previous);
-        self.send(Event::Busy(Some("Undoing …")));
+        self.send(Event::Busy(Some("Undoing…")));
         let result: konectl::Result<()> = self
             .save_state(false)
             .and_then(|()| self.carry_out(&plan, &previous));
@@ -588,7 +665,8 @@ impl Worker {
     /// is dropped; the safety backup still has the state before. A mouse
     /// that sleeps or is gone is handled like when polling notices it.
     pub(super) fn change_failed(&mut self, error: konectl::Error, pushed: bool, now: Instant) {
-        self.send(Event::Error(format!("The change failed: {error}")));
+        // The library's words (with the error code) stay in the log.
+        log::warn!("the change failed: {error}");
         if pushed {
             self.undo.pop();
         }
@@ -601,13 +679,16 @@ impl Worker {
             .device
             .as_mut()
             .is_none_or(|device| !device.is_present());
+        let mut reread: bool = false;
         if !connection
             && !gone
             && let (Some(device), Some(snapshot)) = (self.device.as_mut(), self.snapshot.as_mut())
             && let Ok(backup) = device.backup()
         {
             snapshot.backup = backup;
+            reread = true;
         }
+        self.send(Event::Error(failure_text(&error, reread)));
         if let Some(snapshot) = self.snapshot.clone() {
             self.send(Event::Reverted(Box::new(snapshot)));
         }
@@ -715,7 +796,55 @@ mod tests {
         assert_eq!(
             removed_note(2, &removed),
             "Removed profile 2. The others moved down: profile 3 is now profile 2, \
-             profile 4 is now profile 3. 2 buttons that switched to it are now disabled."
+             profile 4 is now profile 3. 2 buttons that switched to it are now Off."
+        );
+    }
+
+    #[test]
+    fn failures_are_told_in_plain_words() {
+        let rejected = konectl::Error::Rejected {
+            command: "sensor settings write",
+            code: 0x02,
+        };
+        assert_eq!(
+            failure_text(&rejected, true),
+            "Couldn't change the sensor settings: the mouse refused it. \
+             The page shows what the mouse has now."
+        );
+        // Not read again (it timed out): no claim about the page.
+        assert_eq!(
+            failure_text(&konectl::Error::Timeout("button write"), false),
+            "Couldn't change the buttons: the mouse did not answer in time."
+        );
+        assert!(
+            failure_text(
+                &konectl::Error::Rejected {
+                    command: "profile table write",
+                    code: 1
+                },
+                true
+            )
+            .starts_with("Couldn't change the profiles:")
+        );
+        // The asleep code is no refusal.
+        assert!(
+            failure_text(
+                &konectl::Error::Rejected {
+                    command: "lighting write",
+                    code: ASLEEP_CODE
+                },
+                false
+            )
+            .contains("does not answer")
+        );
+        // Not a settings write: the library's words.
+        assert_eq!(
+            failure_text(&konectl::Error::Timeout("factory reset"), false),
+            "The change failed: the mouse did not answer the factory reset in time."
+        );
+        assert_eq!(
+            failure_text(&konectl::Error::Cancelled, false),
+            "The change failed: cancelled."
         );
     }
 }

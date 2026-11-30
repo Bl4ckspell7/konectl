@@ -1,10 +1,36 @@
-// The Lighting page: effect, brightness, speed, the two colours, preview.
-import { ComboBox, Slider } from "std-widgets.slint";
+// The Lighting page: effect, brightness, speed, the two colours, what the
+// lighting does when the mouse is idle, and a preview. Controls the effect
+// does not use are left out, with a line saying why.
+import { ComboBox, Palette, Slider, SpinBox, Switch } from "std-widgets.slint";
+import { AppState } from "../globals/app-state.slint";
 import { Lighting } from "../globals/lighting.slint";
+import { Performance } from "../globals/performance.slint";
 import { Theme } from "../globals/theme.slint";
-import { Group, Row } from "../components/widgets/group.slint";
+import {
+    Caption,
+    Group,
+    Row,
+    SettingRow,
+} from "../components/widgets/group.slint";
 import { ColorButton } from "../components/widgets/color-picker.slint";
 import { LedPreview } from "../components/led-preview.slint";
+
+// What each effect uses (indices of `Lighting.effects`; -1 is an effect
+// konectl does not know, which keeps everything).
+global Uses {
+    // Off, Static, Breathing, Heartbeat, Wave, Blinking, AIMO, Battery. For
+    // the battery indication the mouse sets brightness and speed itself.
+    out property <bool> brightness: Lighting.effect != 0 && Lighting.effect != 7;
+    out property <bool> speed: Lighting.effect == -1 || Lighting.effect == 2 || Lighting.effect == 3
+        || Lighting.effect == 4 || Lighting.effect == 5;
+    out property <bool> colours: Lighting.effect == -1 || Lighting.effect == 1 || Lighting.effect == 2
+        || Lighting.effect == 3 || Lighting.effect == 5 || Lighting.effect == 7;
+    // Why the colours are not used.
+    out property <string> no-colours: Lighting.effect == 0 ? "The lighting is off."
+        : Lighting.effect == 4 ? "Wave runs through all colours. Left and Right are kept for the other effects."
+        : Lighting.effect == 6 ? "AIMO picks the colours itself. Left and Right are kept for the other effects."
+        : "";
+}
 
 // A slider that writes when it is released, with its value next to it.
 component ValueSlider {
@@ -13,6 +39,7 @@ component ValueSlider {
     in-out property <float> value;
     in property <bool> enabled;
     in property <string> unit;
+    in property <string> label;
     callback released(int);
 
     HorizontalLayout {
@@ -25,6 +52,7 @@ component ValueSlider {
             value <=> root.value;
             enabled: root.enabled;
             horizontal-stretch: 1;
+            accessible-label: root.label;
             released(value) => {
                 root.released(round(value));
             }
@@ -35,6 +63,276 @@ component ValueSlider {
             min-width: 44px;
             horizontal-alignment: right;
             vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component EffectCard {
+    in property <bool> idle;
+
+    Group {
+        title: "Effect";
+
+        Row {
+            label: "Type";
+
+            ComboBox {
+                model: Lighting.effects;
+                current-index <=> Lighting.effect;
+                enabled: root.idle;
+                max-height: self.min-height;
+                accessible-label: "Effect";
+                selected => {
+                    Lighting.set-effect(self.current-index);
+                }
+            }
+        }
+
+        if Lighting.effect == 7: Caption {
+            text: "For the battery indication the mouse sets brightness and speed itself.";
+        }
+
+        if Uses.brightness: Row {
+            label: "Brightness";
+
+            ValueSlider {
+                value <=> Lighting.brightness;
+                enabled: root.idle;
+                unit: " %";
+                label: "Brightness";
+                released(value) => {
+                    Lighting.set-brightness(value);
+                }
+            }
+        }
+
+        if Uses.speed: Row {
+            label: "Speed";
+
+            VerticalLayout {
+                ValueSlider {
+                    minimum: 1;
+                    maximum: 11;
+                    value <=> Lighting.speed;
+                    enabled: root.idle;
+                    label: "Speed, 1 slow to 11 fast";
+                    released(value) => {
+                        Lighting.set-speed(value);
+                    }
+                }
+
+                HorizontalLayout {
+                    // Under the slider's ends, not under its number.
+                    padding-right: 54px;
+
+                    Caption {
+                        text: "Slow";
+                        wrap: no-wrap;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Caption {
+                        text: "Fast";
+                        wrap: no-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A colour of one side: swatch, its value, and its intensity.
+component SideRow inherits Row {
+    in property <color> color;
+    in-out property <float> intensity;
+    in property <bool> idle;
+    callback picked(color);
+    callback intensity-released(int);
+
+    ColorButton {
+        label: root.label + " colour";
+        color: root.color;
+        enabled: root.idle;
+        picked(chosen) => {
+            root.picked(chosen);
+        }
+    }
+
+    Text {
+        text: AppState.format-color(root.color);
+        font-family: "monospace";
+        font-size: Theme.helper-size;
+        color: Theme.muted;
+        min-width: 64px;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    ValueSlider {
+        value <=> root.intensity;
+        enabled: root.idle;
+        unit: " %";
+        label: root.label + " intensity";
+        horizontal-stretch: 1;
+        released(value) => {
+            root.intensity-released(value);
+        }
+    }
+}
+
+component ColoursCard {
+    in property <bool> idle;
+
+    Group {
+        title: "Colours";
+
+        if !Uses.colours: Caption {
+            text: Uses.no-colours;
+        }
+
+        if Uses.colours: Row {
+            Caption {
+                text: "Colour";
+                min-width: 56px + 12px + 64px;
+                wrap: no-wrap;
+            }
+
+            Caption {
+                text: "Intensity";
+                horizontal-stretch: 1;
+                wrap: no-wrap;
+            }
+        }
+
+        if Uses.colours: SideRow {
+            label: "Left";
+            color: Lighting.left;
+            intensity <=> Lighting.left-intensity;
+            idle: root.idle;
+            picked(chosen) => {
+                Lighting.left = chosen;
+                Lighting.set-left(chosen);
+            }
+            intensity-released(value) => {
+                Lighting.set-left-intensity(value);
+            }
+        }
+
+        if Uses.colours: SideRow {
+            label: "Right";
+            color: Lighting.right;
+            intensity <=> Lighting.right-intensity;
+            idle: root.idle;
+            picked(chosen) => {
+                Lighting.right = chosen;
+                Lighting.set-right(chosen);
+            }
+            intensity-released(value) => {
+                Lighting.set-right-intensity(value);
+            }
+        }
+
+        if Uses.colours: Caption {
+            text: "Brightness dims all lights; intensity sets each side's colour strength.";
+        }
+    }
+}
+
+// The LED time-out: what the lighting does after the mouse was idle.
+component IdleCard {
+    in property <bool> idle;
+
+    Group {
+        title: "When idle";
+
+        SettingRow {
+            first: true;
+            label: "Change the lighting when idle";
+            helper: "After the mouse has not been used for a while, the lighting switches to another effect or off.";
+
+            Switch {
+                checked <=> Performance.led-timeout;
+                enabled: root.idle;
+                accessible-label: "Change the lighting when idle";
+                toggled => {
+                    Performance.set-led-timeout(self.checked, Performance.led-timeout-minutes, Performance.led-timeout-effect);
+                }
+            }
+        }
+
+        if Performance.led-timeout: Row {
+            label: "Idle lighting";
+
+            ComboBox {
+                model: Performance.led-timeout-effects;
+                current-index <=> Performance.led-timeout-effect;
+                enabled: root.idle;
+                min-width: 140px;
+                max-height: self.min-height;
+                accessible-label: "Idle lighting effect";
+                selected => {
+                    Performance.set-led-timeout(true, Performance.led-timeout-minutes, self.current-index);
+                }
+            }
+
+            Text {
+                text: "after";
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            SpinBox {
+                minimum: 1;
+                maximum: 255;
+                value <=> Performance.led-timeout-minutes;
+                enabled: root.idle;
+                min-width: 110px;
+                max-width: 140px;
+                accessible-label: "Minutes until the idle lighting";
+                edited(value) => {
+                    Performance.set-led-timeout-minutes(value);
+                }
+            }
+
+            Text {
+                text: "min";
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+component PreviewCard {
+    in property <bool> shown;
+    in property <bool> fill;
+
+    Group {
+        title: "Preview";
+        fill: root.fill;
+
+        LedPreview {
+            effect: Lighting.effect;
+            left: Lighting.left;
+            right: Lighting.right;
+            brightness: Lighting.brightness;
+            speed: Lighting.speed;
+            left-intensity: Lighting.left-intensity;
+            right-intensity: Lighting.right-intensity;
+            running: root.shown;
+        }
+
+        Caption {
+            text: "Roughly as the mouse shows it.";
+            horizontal-alignment: center;
         }
     }
 }
@@ -42,142 +340,59 @@ component ValueSlider {
 export component LightingPage {
     in property <bool> idle;
     in property <bool> shown;
-    property <bool> lit: Lighting.effect != 0;
+    // The width its cards need side by side; below it the window sets
+    // `stacked` and they go under each other.
+    out property <length> wide-width: 780px;
+    in property <bool> stacked;
 
-    HorizontalLayout {
-        spacing: Theme.padding;
-
-        VerticalLayout {
-            alignment: start;
+    VerticalLayout {
+        if !root.stacked: HorizontalLayout {
             spacing: Theme.padding;
-            horizontal-stretch: 3;
 
-            Group {
-                title: "Effect";
+            VerticalLayout {
+                alignment: start;
+                spacing: Theme.padding;
+                horizontal-stretch: 3;
 
-                Row {
-                    label: "Effect";
-
-                    ComboBox {
-                        model: Lighting.effects;
-                        current-index <=> Lighting.effect;
-                        enabled: root.idle;
-                        max-height: self.min-height;
-                        selected => {
-                            Lighting.set-effect(self.current-index);
-                        }
-                    }
+                EffectCard {
+                    idle: root.idle;
                 }
 
-                Row {
-                    label: "Brightness";
-
-                    ValueSlider {
-                        value <=> Lighting.brightness;
-                        enabled: root.idle && root.lit;
-                        unit: " %";
-                        released(value) => {
-                            Lighting.set-brightness(value);
-                        }
-                    }
+                ColoursCard {
+                    idle: root.idle;
                 }
 
-                Row {
-                    label: "Speed";
-
-                    ValueSlider {
-                        minimum: 1;
-                        maximum: 11;
-                        value <=> Lighting.speed;
-                        enabled: root.idle && root.lit;
-                        released(value) => {
-                            Lighting.set-speed(value);
-                        }
-                    }
+                IdleCard {
+                    idle: root.idle;
                 }
             }
 
-            Group {
-                title: "Colours";
-
-                Row {
-                    label: "Left";
-
-                    ColorButton {
-                        label: "Left colour";
-                        color: Lighting.left;
-                        enabled: root.idle && root.lit;
-                        picked(chosen) => {
-                            Lighting.left = chosen;
-                            Lighting.set-left(chosen);
-                        }
-                    }
-
-                    ValueSlider {
-                        value <=> Lighting.left-intensity;
-                        enabled: root.idle && root.lit;
-                        unit: " %";
-                        released(value) => {
-                            Lighting.set-left-intensity(value);
-                        }
-                    }
-                }
-
-                Row {
-                    label: "Right";
-
-                    ColorButton {
-                        label: "Right colour";
-                        color: Lighting.right;
-                        enabled: root.idle && root.lit;
-                        picked(chosen) => {
-                            Lighting.right = chosen;
-                            Lighting.set-right(chosen);
-                        }
-                    }
-
-                    ValueSlider {
-                        value <=> Lighting.right-intensity;
-                        enabled: root.idle && root.lit;
-                        unit: " %";
-                        released(value) => {
-                            Lighting.set-right-intensity(value);
-                        }
-                    }
-                }
-
-                Text {
-                    text: "The percentage is the intensity of each colour.";
-                    font-size: 12px;
-                    color: Theme.muted;
-                }
+            // As high as the settings beside it.
+        PreviewCard {
+                horizontal-stretch: 2;
+                shown: root.shown;
+                fill: true;
             }
         }
 
-        VerticalLayout {
+        if root.stacked: VerticalLayout {
             alignment: start;
-            horizontal-stretch: 2;
+            spacing: Theme.padding;
 
-            Group {
-                title: "Preview";
+            EffectCard {
+                idle: root.idle;
+            }
 
-                LedPreview {
-                    effect: Lighting.effect;
-                    left: Lighting.left;
-                    right: Lighting.right;
-                    brightness: Lighting.brightness;
-                    speed: Lighting.speed;
-                    left-intensity: Lighting.left-intensity;
-                    right-intensity: Lighting.right-intensity;
-                    running: root.shown;
-                }
+            PreviewCard {
+                shown: root.shown;
+            }
 
-                Text {
-                    text: "Roughly as the mouse shows it.";
-                    font-size: 12px;
-                    color: Theme.muted;
-                    horizontal-alignment: center;
-                }
+            ColoursCard {
+                idle: root.idle;
+            }
+
+            IdleCard {
+                idle: root.idle;
             }
         }
     }
